@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 
 import { seedAuthenticatedSession } from "./auth";
@@ -74,4 +74,22 @@ test("closing an authenticated jury page deactivates that jury", async ({
   await page.close();
 
   await expect.poll(juryIsActive).toBe(false);
+});
+
+test("logging out ends the session and deactivates that jury", async ({ page }) => {
+  await updateDoc(juryDocument(), { isActive: true });
+  await seedAuthenticatedSession(page, { eventId: EVENT_ID, juryId: JURY_ID });
+  await page.goto(`/jury?event=${EVENT_ID}`);
+  await expect(page.getByText("Ahmad Al-Hafiz")).toBeVisible();
+
+  await page.getByRole("button", { name: "Logout" }).click();
+
+  await expect(page).toHaveURL(/\/(\?|$)/);
+  await expect.poll(juryIsActive).toBe(false);
+  expect(
+    await page.evaluate(
+      (eventId) => sessionStorage.getItem(`authenticatedJuryId:${eventId}`),
+      EVENT_ID
+    )
+  ).toBeNull();
 });

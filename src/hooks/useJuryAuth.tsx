@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { collection, doc, type DocumentSnapshot } from "firebase/firestore";
+import { doc, type DocumentSnapshot } from "firebase/firestore";
 
 import { useEvent } from "@/contexts/EventContext";
-import { firestore } from "@/main";
+import { firestore } from "@/lib/firebase";
 import type { Jury } from "@/models/models";
 import {
   authenticateJury,
@@ -14,10 +14,10 @@ import {
   logoutJury,
 } from "@/services/juryAuth";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
-import {
-  cleanupAllListeners,
-  useFirestoreListener,
-} from "./useFirestoreListener";
+import { liveQueries } from "./liveQueries";
+import { cleanupAllListeners, useFirestoreListener } from "./useFirestoreListener";
+import { useLiveQuery } from "./useLiveQuery";
+import { clearScoringStores } from "./useParticipants";
 
 type JuryAuthState =
   | { kind: "anonymous"; eventId: string | null }
@@ -43,6 +43,8 @@ function isStoredJury(value: unknown): value is StoredJury {
   );
 }
 
+const RESTORE_RETRY_MS = 3000;
+
 function storedJuryState(eventId: string | null): JuryAuthState {
   if (!eventId) return { kind: "anonymous", eventId: null };
 
@@ -56,58 +58,53 @@ export const useJuryAuth = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { currentEvent } = useEvent();
-  const [authState, setAuthState] = useState<JuryAuthState>(() =>
-    storedJuryState(currentEvent)
-  );
-
-  useEffect(() => {
+  const [authState, setAuthState] = useState(() => storedJuryState(currentEvent));
+  if (authState.eventId !== currentEvent) {
+    // Another event has its own jury session.
     setAuthState(storedJuryState(currentEvent));
-  }, [currentEvent]);
+  }
 
-  const stateMatchesEvent = authState.eventId === currentEvent;
-  const juryId =
-    stateMatchesEvent && authState.kind !== "anonymous"
-      ? authState.juryId
-      : null;
-  const isAuthenticated =
-    stateMatchesEvent && authState.kind === "authenticated";
-  const isChecking =
-    !!currentEvent && (!stateMatchesEvent || authState.kind === "checking");
+  const juryId = authState.kind === "anonymous" ? null : authState.juryId;
+  const isAuthenticated = authState.kind === "authenticated";
+  const isChecking = authState.kind === "checking";
 
   useEffect(() => {
-    if (
-      !currentEvent ||
-      authState.kind !== "checking" ||
-      authState.eventId !== currentEvent
-    ) {
-      return;
-    }
+    if (!currentEvent || authState.kind !== "checking") return;
 
     const restoringJuryId = authState.juryId;
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    void authenticateJury(currentEvent, restoringJuryId).then((jury) => {
-      if (cancelled) return;
+    const restore = () => {
+      authenticateJury(currentEvent, restoringJuryId).then(
+        (jury) => {
+          if (cancelled) return;
 
-      if (!jury) {
-        clearAuthenticatedJury(currentEvent);
-        setAuthState({ kind: "anonymous", eventId: currentEvent });
-        return;
-      }
+          if (!jury) {
+            clearAuthenticatedJury(currentEvent);
+            setAuthState({ kind: "anonymous", eventId: currentEvent });
+            return;
+          }
 
-      queryClient.setQueryData(
-        ["jury", currentEvent, restoringJuryId],
-        jury
+          queryClient.setQueryData(liveQueries.jury(currentEvent, restoringJuryId).queryKey, jury);
+          setAuthState({
+            kind: "authenticated",
+            eventId: currentEvent,
+            juryId: restoringJuryId,
+          });
+        },
+        (error: unknown) => {
+          // Most likely no connection. Whoever was logged in still is.
+          console.error("Error restoring the jury session:", error);
+          if (!cancelled) retryTimer = setTimeout(restore, RESTORE_RETRY_MS);
+        }
       );
-      setAuthState({
-        kind: "authenticated",
-        eventId: currentEvent,
-        juryId: restoringJuryId,
-      });
-    });
+    };
+    restore();
 
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
     };
   }, [authState, currentEvent, queryClient]);
 
@@ -126,79 +123,42 @@ export const useJuryAuth = () => {
     return () => window.removeEventListener("pagehide", handlePageHide);
   }, [currentEvent, isAuthenticated, juryId]);
 
-  const juryQuery = useMemo(() => {
-    if (!juryId || !currentEvent || !isAuthenticated) return null;
-    const juryCollection = collection(
-      firestore,
-      getEventCollectionPath(currentEvent, "jury")
-    );
-    return doc(juryCollection, juryId);
-  }, [juryId, currentEvent, isAuthenticated]);
+  const endSession = (eventId: string, endedJuryId: string) => {
+    clearAuthenticatedJury(eventId);
+    queryClient.setQueryData(liveQueries.jury(eventId, endedJuryId).queryKey, null);
+    setAuthState({ kind: "anonymous", eventId });
+  };
 
   useFirestoreListener<DocumentSnapshot>({
-    query: juryQuery,
-    key: `jury-member-${currentEvent}-${juryId}`,
-    onData: (docSnapshot) => {
+    key: currentEvent && isAuthenticated ? `jury-member-${currentEvent}-${juryId}` : null,
+    eventId: currentEvent,
+    target: () => doc(firestore, getEventCollectionPath(currentEvent!, "jury"), juryId!),
+    onData: (snapshot) => {
       if (!currentEvent || !juryId) return;
 
-      if (!docSnapshot.exists()) {
-        clearAuthenticatedJury(currentEvent);
-        queryClient.setQueryData(["jury", currentEvent, juryId], null);
-        setAuthState({ kind: "anonymous", eventId: currentEvent });
-        return;
-      }
-
-      const storedJury = docSnapshot.data();
+      const storedJury = snapshot.data();
       if (!isStoredJury(storedJury)) {
-        console.error("Stored jury document has an invalid shape");
-        clearAuthenticatedJury(currentEvent);
-        queryClient.setQueryData(["jury", currentEvent, juryId], null);
-        setAuthState({ kind: "anonymous", eventId: currentEvent });
+        if (snapshot.exists()) console.error("Stored jury document has an invalid shape");
+        endSession(currentEvent, juryId);
         return;
       }
 
-      const juryMember: Jury = {
+      queryClient.setQueryData(liveQueries.jury(currentEvent, juryId).queryKey, {
         ...storedJury,
-        id: docSnapshot.id,
-      };
-      queryClient.setQueryData(
-        ["jury", currentEvent, juryId],
-        juryMember
-      );
-      setAuthState({
-        kind: "authenticated",
-        eventId: currentEvent,
-        juryId,
+        id: snapshot.id,
       });
     },
     onError: (error) => {
       console.error("Error validating jury session:", error);
-      if (!currentEvent) return;
-      clearAuthenticatedJury(currentEvent);
-      setAuthState({ kind: "anonymous", eventId: currentEvent });
+      if (currentEvent && juryId) endSession(currentEvent, juryId);
     },
-    enabled: !!juryQuery,
   });
 
-  const { data: juryMember } = useQuery<Jury | null>({
-    queryKey: ["jury", currentEvent, juryId],
-    queryFn: () =>
-      queryClient.getQueryData<Jury | null>([
-        "jury",
-        currentEvent,
-        juryId,
-      ]) ?? null,
-    enabled: !!juryId && !!currentEvent,
-    staleTime: Infinity,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: false,
-  });
+  const { data: juryMember } = useLiveQuery(liveQueries.jury(currentEvent, juryId));
 
   const handleLoginSuccess = (jury: Jury) => {
     if (!currentEvent) return;
-    queryClient.setQueryData(["jury", currentEvent, jury.id], jury);
+    queryClient.setQueryData(liveQueries.jury(currentEvent, jury.id).queryKey, jury);
     setAuthState({
       kind: "authenticated",
       eventId: currentEvent,
@@ -209,16 +169,16 @@ export const useJuryAuth = () => {
   const handleLogout = async () => {
     if (!currentEvent) return;
 
-    try {
-      await logoutJury(currentEvent);
-    } catch (error) {
+    // The session ends here even if the server could not be told.
+    await logoutJury(currentEvent).catch((error: unknown) => {
       console.error("Error during logout:", error);
-    } finally {
-      setAuthState({ kind: "anonymous", eventId: currentEvent });
-      cleanupAllListeners();
-      queryClient.clear();
-      navigate({ to: "/" });
-    }
+    });
+    setAuthState({ kind: "anonymous", eventId: currentEvent });
+    await navigate({ to: "/" });
+    // Nothing of the event stays behind for the next person on this device.
+    cleanupAllListeners(queryClient);
+    clearScoringStores(queryClient);
+    queryClient.clear();
   };
 
   return {

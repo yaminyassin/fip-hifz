@@ -1,136 +1,57 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/shadcn/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Card } from '@/components/shadcn/card';
-import { CreateEventWizard } from '@/components/config-editor/CreateEventWizard';
 import { Plus, Calendar, Users } from 'lucide-react';
-import { collection, getDocs, doc, setDoc, getDoc, Timestamp } from 'firebase/firestore';
-import { firestore } from '@/main';
+import { listEvents } from '@/services/events';
+import { LazyBoundary } from '@/components/ui/LazyBoundary';
+import { createLazyChunk, scheduleIdlePreload } from '@/lib/lazyChunk';
 
-interface EventInfo {
-  id: string;
-  name: string;
-  createdAt?: Timestamp;
-  participantCount?: number;
-  description?: string;
-}
+const createEventWizardChunk = createLazyChunk(() =>
+  import('@/components/config-editor/CreateEventWizard').then((m) => ({
+    default: m.CreateEventWizard,
+  }))
+);
 
 interface EventSelectorProps {
   showAddEvent?: boolean;
 }
 
-export const EventSelector: React.FC<EventSelectorProps> = ({ showAddEvent = false }) => {
-  const [availableEvents, setAvailableEvents] = useState<EventInfo[]>([]);
-  const [loading, setLoading] = useState(true);
+export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const eventSelectId = useId();
   const [showCreateForm, setShowCreateForm] = useState(false);
 
+  // A full page load, so that nothing of the previous event stays in memory.
+  const openEventLogin = (eventId: string) =>
+    void navigate({ to: '/login', search: { event: eventId }, reloadDocument: true });
+
   useEffect(() => {
-    loadAvailableEvents();
-  }, []);
+    if (!showAddEvent) return;
+    return scheduleIdlePreload([createEventWizardChunk]);
+  }, [showAddEvent]);
 
-  const ensureEventDocumentExists = async (eventId: string) => {
-    try {
-      const eventDocRef = doc(firestore, 'events', eventId);
-      const eventDoc = await getDoc(eventDocRef);
-      
-      if (!eventDoc.exists()) {
-        // Check if event has participants (indicating it exists but missing the document)
-        const participantsRef = collection(firestore, 'events', eventId, 'participants');
-        const participantsSnapshot = await getDocs(participantsRef);
-        
-        if (participantsSnapshot.size > 0) {
-          // Create the event document
-          await setDoc(eventDocRef, {
-            name: eventId.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-            createdAt: new Date(),
-            status: 'active',
-            description: `Competition event with ${participantsSnapshot.size} participants`
-          });
-          console.log(`Created missing event document for ${eventId}`);
-        }
-      }
-    } catch (error) {
-      console.error(`Error ensuring event document exists for ${eventId}:`, error);
-    }
-  };
+  const {
+    data: availableEvents = [],
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['events'],
+    queryFn: listEvents,
+    // Not a live listener, so look again whenever the selector is opened.
+    refetchOnMount: 'always',
+  });
 
-  const loadAvailableEvents = async () => {
-    try {
-      setLoading(true);
-      
-      // First, ensure the demo-2026 event document exists
-      await ensureEventDocumentExists('demo-2026');
-      
-      const eventsRef = collection(firestore, 'events');
-      const eventsSnapshot = await getDocs(eventsRef);
-      
-      console.log('Found event documents:', eventsSnapshot.docs.map(doc => doc.id));
-      
-      const events: EventInfo[] = [];
-      
-      for (const eventDoc of eventsSnapshot.docs) {
-        const eventId = eventDoc.id;
-        
-        // Get participant count for this event
-        try {
-          const participantsRef = collection(firestore, 'events', eventId, 'participants');
-          const participantsSnapshot = await getDocs(participantsRef);
-          const participantCount = participantsSnapshot.size;
-          
-          events.push({
-            id: eventId,
-            name: eventId.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-            participantCount,
-            description: `Event with ${participantCount} participants`
-          });
-        } catch (error) {
-          console.error(`Error loading data for event ${eventId}:`, error);
-          events.push({
-            id: eventId,
-            name: eventId.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-            participantCount: 0,
-            description: 'Event data'
-          });
-        }
-      }
-      
-      // Sort events by name
-      events.sort((a, b) => a.name.localeCompare(b.name));
-      setAvailableEvents(events);
-      console.log('Final events list:', events);
-    } catch (error) {
-      console.error('Error loading events:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleEventChange = (eventId: string) => {
-    console.log('Event selected:', eventId);
-    // Redirect to event-specific login instead of directly switching
-    try {
-      window.location.href = `/login?event=${eventId}`;
-    } catch (error) {
-      console.error('Error redirecting to login:', error);
-      // Fallback method
-      window.location.assign(`/login?event=${eventId}`);
-    }
-  };
-
-  /**
-   * Creating an event is now the config wizard's job, not this component's.
-   *
-   * The previous implementation here wrote only events/{id} and its
-   * auth_settings — no evaluation descriptor — which produced an event that
-   * failed closed forever with no way to repair it from inside the app.
-   * There is deliberately no "create now, configure later" path.
-   */
-
-  if (loading) {
+  if (isPending) {
     return (
       <Card className="p-4">
         <div className="text-center">
-          <p className="text-gray-600">Loading events...</p>
+          <p className="text-gray-600">{t("eventSelector.loading")}</p>
         </div>
       </Card>
     );
@@ -141,40 +62,60 @@ export const EventSelector: React.FC<EventSelectorProps> = ({ showAddEvent = fal
       <div className="space-y-4">
         <div className="flex justify-between items-center">
           <div>
-            <h2 className="text-lg font-semibold">Event Selection</h2>
+            <h2 className="text-lg font-semibold">{t("eventSelector.title")}</h2>
             <p className="text-sm text-gray-600">
-              Choose the competition event to manage
+              {t("eventSelector.description")}
             </p>
           </div>
           {showAddEvent && (
-            <Button 
+            <Button
               variant="outline" 
               size="sm"
+              onMouseEnter={() => createEventWizardChunk.preload()}
+              onFocus={() => createEventWizardChunk.preload()}
               onClick={() => setShowCreateForm(!showCreateForm)}
             >
               <Plus className="h-4 w-4 mr-2" />
-              New Event
+              {t("eventSelector.new")}
             </Button>
           )}
         </div>
 
         {showCreateForm && showAddEvent && (
           <div className="border rounded-lg p-4">
-            <CreateEventWizard
-              onCreated={(eventId) => {
-                setShowCreateForm(false);
-                window.location.href = `/login?event=${eventId}`;
+            <LazyBoundary
+              resetKey="create-event-wizard"
+              onRetry={() => createEventWizardChunk.reset()}
+              loadingFallback={
+                <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+              }
+              render={() => {
+                const Wizard = createEventWizardChunk.Component;
+                return (
+                  <Wizard
+                    onCreated={openEventLogin}
+                    onCancel={() => setShowCreateForm(false)}
+                  />
+                );
               }}
-              onCancel={() => setShowCreateForm(false)}
             />
           </div>
         )}
 
-        <div className="space-y-3">
-          <label className="text-sm font-medium">Available Events:</label>
-          <Select onValueChange={handleEventChange}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select an event to access..." />
+        {isError && (
+          <div role="alert" className="flex items-center justify-between gap-4 text-sm text-red-600">
+            {t("eventSelector.loadFailed")}
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              {t("jury.actions.retryLoad")}
+            </Button>
+          </div>
+        )}
+
+        <div className="*:not-first:mt-3">
+          <label htmlFor={eventSelectId} className="text-sm font-medium">{t("eventSelector.available")}</label>
+          <Select onValueChange={openEventLogin}>
+            <SelectTrigger id={eventSelectId}>
+              <SelectValue placeholder={t("eventSelector.placeholder")} />
             </SelectTrigger>
             <SelectContent>
               {availableEvents.map((event) => (
@@ -197,10 +138,10 @@ export const EventSelector: React.FC<EventSelectorProps> = ({ showAddEvent = fal
 
         <div className="pt-3 border-t">
           <p className="text-sm text-gray-600">
-            💡 Select an event above to access its secure portal
+            💡 {t("eventSelector.hint")}
           </p>
         </div>
       </div>
     </Card>
   );
-}; 
+}

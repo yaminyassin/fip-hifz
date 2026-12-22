@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env vpx
 /**
  * Independently verifies that an event in the Firestore emulator is correctly
  * structured and correctly scored.
@@ -16,7 +16,7 @@
  *
  * Usage:
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8082 \
- *     npx tsx scripts/verify-emulator-event.mts --event porto-2027
+ *     npx vpx scripts/verify-emulator-event.mts --event porto-2027
  *
  *   ... --expect-score "Amina Sy=13.33"   (optional, repeatable)
  */
@@ -85,8 +85,6 @@ function parseArgs(argv: string[]): Args {
   return { event, expectScores };
 }
 
-// ---------- reporting ----------
-
 let failures = 0;
 let checks = 0;
 
@@ -105,8 +103,6 @@ function section(title: string): void {
   console.log(`\n${title}`);
 }
 
-// ---------- checks ----------
-
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   if (getApps().length === 0) {
@@ -116,7 +112,6 @@ async function main(): Promise<void> {
 
   console.log(`Verifying event "${args.event}" on ${EMULATOR_HOST}`);
 
-  // 1. Event document + descriptor
   section("1. Event document and evaluation descriptor");
   const eventSnapshot = await db.doc(`events/${args.event}`).get();
   if (!check("event document exists", eventSnapshot.exists)) {
@@ -141,7 +136,6 @@ async function main(): Promise<void> {
     );
   }
 
-  // 2. The config loads through the REAL fail-closed loader
   section("2. Config loads through the production loader");
   const loaded = await loadEvaluationConfig(args.event, {
     getEventDocument: async () => eventData,
@@ -165,7 +159,6 @@ async function main(): Promise<void> {
     `${Object.keys(config.categories).length} categories, ${Object.keys(config.questionTypes).length} question types`
   );
 
-  // 3. Auth settings
   section("3. Auth settings");
   const auth = await db
     .doc(`events/${args.event}/app_config/auth_settings`)
@@ -181,7 +174,6 @@ async function main(): Promise<void> {
       : ""
   );
 
-  // 4. No stray collections
   section("4. Document placement");
   const eventCollections = await eventSnapshot.ref.listCollections();
   for (const collection of eventCollections) {
@@ -208,7 +200,6 @@ async function main(): Promise<void> {
     );
   }
 
-  // 5. Participants reference real categories
   section("5. Participants");
   const participants = await db
     .collection(`events/${args.event}/participants`)
@@ -223,7 +214,6 @@ async function main(): Promise<void> {
     );
   }
 
-  // 6. Assigned pages fall inside their category's slot ranges
   section("6. Assigned questions fall inside their configured page ranges");
   for (const participant of participants.docs) {
     const data = participant.data();
@@ -252,7 +242,6 @@ async function main(): Promise<void> {
     });
   }
 
-  // 7. Score document ids are the hash of their logical key
   section("7. Evaluation document identity and provenance");
   const scores = await db
     .collection(`events/${args.event}/evaluationScores`)
@@ -301,7 +290,6 @@ async function main(): Promise<void> {
     );
   }
 
-  // 8. Recompute every participant's score from raw stored values
   section("8. Independently recomputed scores");
   for (const participant of participants.docs) {
     const data = participant.data();
@@ -353,9 +341,7 @@ async function main(): Promise<void> {
 }
 
 /**
- * Runs the real engine over the raw stored values: scoreJury per jury, then
- * scoreParticipant over the results — the same two-step the app performs, but
- * driven straight from Firestore documents rather than from app state.
+ * Scores a participant from the stored documents, not from what the app shows.
  */
 function recompute(
   config: EventEvaluationConfigV2,
@@ -380,9 +366,7 @@ function recompute(
       jury.adjustmentValues
     );
     if (!result.ok) {
-      // An incomplete jury is omitted from the average — the same rule
-      // useParticipants applies. Reported so a silently dropped jury is
-      // visible here rather than only as a lower final score.
+      // The average leaves out an incomplete jury, so say which ones are.
       console.log(
         `  INFO  jury "${jury.juryId}" omitted: ${result.errors.join("; ")}`
       );

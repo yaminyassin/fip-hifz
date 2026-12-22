@@ -1,6 +1,10 @@
-import { useJuryScores } from "@/hooks/useJuryScores.tsx";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { useEvent } from "@/contexts/EventContext";
+import { useClearMarksOnReassignment, useJuryScores } from "@/hooks/useJuryScores";
 import { useJuryNavigation } from "@/hooks/useJuryNavigation";
 import { ScoreForm } from "@/components/ui/ScoreForm";
+import { notifyError, NOTIFY_KEYS } from "@/lib/notify";
 import type { Jury, Participant } from "@/models/models";
 
 interface JuryScoringPanelProps {
@@ -10,83 +14,97 @@ interface JuryScoringPanelProps {
 }
 
 /**
- * The authenticated jury scoring surface. It owns `useJuryScores` and
- * `useJuryNavigation` so those hooks — which read/write the V2
- * `evaluationScores` / `juryEvaluationInputs` collections and build state from
- * the event's `evaluationConfig` — only mount when the config is `ready`. This
- * component is rendered strictly inside `<EvaluationConfigGate>`; the gate
- * guarantees `evaluationConfig` is non-null before any scoring hook runs, so
- * scores can never be entered against a loading, missing, or fail-closed
- * config.
+ * The hooks that read and write marks live here, below
+ * `<EvaluationConfigGate>`, so nothing can be scored before the event's config
+ * is ready.
  */
 export function JuryScoringPanel({ participant, juryMember, juryId }: JuryScoringPanelProps) {
-  const {
-    currentScores,
-    allScores,
-    adjustmentValues,
-    pendingSave,
-    setCurrentScores,
-    handleScoreChange,
-    handleAdjustmentChange,
-    saveError,
-    loadError,
-    retryLoad,
-    dismissSaveError,
-    saveScoresMutation,
-    saveAdjustmentMutation,
-    debounceTimeoutRef,
-    defaultQuestionValues,
-  } = useJuryScores({ participant, juryId });
+  const { evaluationConfig } = useEvent();
+  // What a mark has to match to count. Not the whole config: a corrected label
+  // does not make a mark invalid.
+  const rules =
+    evaluationConfig && `${evaluationConfig.configVersion}/${evaluationConfig.scoringFingerprint}`;
+  useClearMarksOnReassignment({ participant, juryId });
+  useNotifyOfNewRules(rules);
 
-  const {
-    selectedQuestion,
-    questionChangedExternally,
-    isViewingActiveQuestion,
-    activeQuestionNumber,
-    handleQuestionChange,
-    handleDone,
-    handleGoToActiveQuestion,
-    finishError,
-    dismissFinishError,
-  } = useJuryNavigation({
+  // Another participant, juror, set of pages or set of rules is another
+  // evaluation. The key remounts it, so no edit, pending save or selected tab
+  // carries over.
+  const evaluationKey = JSON.stringify([
+    juryId,
+    participant?.id,
+    participant?.assignedQuestions,
+    rules,
+  ]);
+
+  return (
+    <JuryEvaluation
+      key={evaluationKey}
+      participant={participant}
+      juryMember={juryMember}
+      juryId={juryId}
+    />
+  );
+}
+
+/** Marks given under other rules do not count, so they are gone from the form.
+ * The juror has to know why. */
+function useNotifyOfNewRules(rules: string | null) {
+  const { t } = useTranslation();
+  const knownRulesRef = useRef(rules);
+
+  useEffect(() => {
+    if (rules === null || rules === knownRulesRef.current) return;
+    const isFirst = knownRulesRef.current === null;
+    knownRulesRef.current = rules;
+    if (isFirst) return;
+    notifyError({
+      key: NOTIFY_KEYS.juryRules,
+      title: t("jury.messages.rulesChangedTitle"),
+      description: t("jury.messages.rulesChangedDesc"),
+    });
+  }, [rules, t]);
+}
+
+function JuryEvaluation({ participant, juryMember, juryId }: JuryScoringPanelProps) {
+  const scores = useJuryScores({ participant, juryId });
+  const navigation = useJuryNavigation({
     participant,
     juryMember,
     juryId,
-    debounceTimeoutRef,
-    saveScoresMutation,
-    saveAdjustmentMutation,
-    currentScores,
-    adjustmentValues,
-    allScores,
-    loadError,
+    storedScores: scores.storedScores,
+    loadError: scores.loadError,
+    saveAllMarks: scores.saveAllMarks,
   });
+  const { selectedQuestion, activeQuestionNumber } = navigation;
 
   return (
     <ScoreForm
       participant={participant}
       juryMember={juryMember}
       selectedQuestion={selectedQuestion}
-      questionChangedExternally={questionChangedExternally}
-      isViewingActiveQuestion={isViewingActiveQuestion}
+      questionChangedExternally={navigation.questionChangedExternally}
+      isViewingActiveQuestion={navigation.isViewingActiveQuestion}
       activeQuestionNumber={activeQuestionNumber}
-      currentScores={currentScores}
-      adjustmentValues={adjustmentValues}
-      allScores={allScores}
-      pendingSave={pendingSave}
-      onScoreChange={handleScoreChange}
-      onAdjustmentChange={handleAdjustmentChange}
-      onQuestionChange={handleQuestionChange}
-      onDone={handleDone}
-      onGoToActiveQuestion={handleGoToActiveQuestion}
-      isSaving={saveScoresMutation.isPending}
-      setCurrentScores={setCurrentScores}
-      defaultQuestionValues={defaultQuestionValues}
-      saveError={saveError}
-      loadError={loadError}
-      finishError={finishError}
-      onRetryLoad={retryLoad}
-      onDismissSaveError={dismissSaveError}
-      onDismissFinishError={dismissFinishError}
+      questionValues={scores.getQuestionValues(selectedQuestion)}
+      adjustmentValues={scores.adjustmentValues}
+      onScoreChange={(questionTypeId, inputId, value) =>
+        scores.handleScoreChange(selectedQuestion, questionTypeId, inputId, value)
+      }
+      onAdjustmentChange={scores.handleAdjustmentChange}
+      onQuestionChange={navigation.handleQuestionChange}
+      onDone={() => void navigation.handleDone()}
+      onGoToActiveQuestion={() => {
+        if (activeQuestionNumber !== null) navigation.handleQuestionChange(activeQuestionNumber);
+      }}
+      isReady={scores.isReady}
+      isSaving={scores.isSaving}
+      saveError={scores.saveError}
+      loadError={scores.loadError}
+      finishError={navigation.finishError}
+      onRetryLoad={scores.retryLoad}
+      onDismissSaveError={scores.dismissSaveError}
+      onDismissFinishError={navigation.dismissFinishError}
     />
   );
 }

@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect } from "react";
 import { ScoreCategory } from "./ScoreCategory";
 import { QuestionTabs } from "./QuestionTabs";
 import { Button } from "@/components/shadcn/button";
@@ -17,26 +16,18 @@ interface ScoreFormProps {
   questionChangedExternally: boolean;
   isViewingActiveQuestion: boolean;
   activeQuestionNumber: number | null;
-  currentScores: QuestionValueMap;
+  questionValues: QuestionValueMap;
   adjustmentValues: AdjustmentValueMap;
-  allScores: Record<number, QuestionValueMap>;
-  pendingSave: boolean;
-  onScoreChange: (
-    questionTypeId: string,
-    inputId: string,
-    value: number,
-    selectedQuestion: number
-  ) => void;
+  onScoreChange: (questionTypeId: string, inputId: string, value: number) => void;
   onAdjustmentChange: (adjustmentId: string, inputId: string, value: number) => void;
   onQuestionChange: (questionNumber: number) => void;
   onDone: () => void;
   onGoToActiveQuestion: () => void;
+  /** False until the stored marks have been read — inputs stay locked. */
+  isReady: boolean;
   isSaving: boolean;
-  setCurrentScores: (scores: QuestionValueMap) => void;
-  defaultQuestionValues: QuestionValueMap;
   /** Last write that did not reach Firestore, or null. */
   saveError: JuryScoreSaveError | null;
-  /** Set when the stored scores could not be read — inputs stay locked. */
   loadError: string | null;
   /** Why Finish was refused, or null. */
   finishError: JuryFinishError | null;
@@ -51,14 +42,6 @@ function questionGroupSpanClass(inputCount: number): string {
   return "xl:col-span-1";
 }
 
-/**
- * Renders one section per `config.questionTypes` (ordered by `order`), one
- * input per section input with its `min`/`max`/`step`/`control`/`label`/
- * weight, plus one section per `config.participantAdjustments` (e.g. the
- * overall bonus slider). No hardcoded hifdh/tajweed/bonus blocks — this
- * component only renders under the `ready` config gate, so `evaluationConfig`
- * is always present here.
- */
 export const ScoreForm = ({
   participant,
   juryMember,
@@ -66,18 +49,15 @@ export const ScoreForm = ({
   questionChangedExternally,
   isViewingActiveQuestion,
   activeQuestionNumber,
-  currentScores,
+  questionValues,
   adjustmentValues,
-  allScores,
-  pendingSave,
   onScoreChange,
   onAdjustmentChange,
   onQuestionChange,
   onDone,
   onGoToActiveQuestion,
+  isReady,
   isSaving,
-  setCurrentScores,
-  defaultQuestionValues,
   saveError,
   loadError,
   finishError,
@@ -88,44 +68,13 @@ export const ScoreForm = ({
   const { t } = useTranslation();
   const { evaluationConfig } = useEvent();
 
-  // Load current scores for the selected question, but don't override
-  // optimistic updates while a save is pending.
-  //
-  // `loadError` short-circuits this deliberately: when the stored scores
-  // failed to read, `allScores` is empty and the `else` branch below would
-  // reset every input to the config defaults (zeros) — which the first edit
-  // would then persist over the scores that ARE stored. Leaving the inputs
-  // untouched and disabled is the only safe state until the read succeeds.
-  useEffect(() => {
-    if (pendingSave || loadError) return;
-
-    if (selectedQuestion && allScores[selectedQuestion]) {
-      setCurrentScores({
-        ...defaultQuestionValues,
-        ...allScores[selectedQuestion],
-      });
-    } else {
-      setCurrentScores(defaultQuestionValues);
-    }
-  }, [selectedQuestion, allScores, setCurrentScores, defaultQuestionValues, pendingSave, loadError]);
-
-  const handleScoreChange = useCallback(
-    (questionTypeId: string, inputId: string, value: number) =>
-      onScoreChange(questionTypeId, inputId, value, selectedQuestion),
-    [onScoreChange, selectedQuestion]
-  );
-
   if (!evaluationConfig) return null;
 
-  // Inputs are disabled once the jury has finished, when the jury is
-  // deactivated, and — critically — while the stored scores are unreadable,
-  // so no edit can be written on top of scores this form never loaded.
-  const isDisabled =
-    juryMember?.hasFinishedEvaluating || !juryMember?.isActive || loadError !== null;
+  // Locked until the stored marks have been read, so that nothing is saved over
+  // marks this form never showed.
+  const isDisabled = !isReady || !juryMember?.isActive || juryMember.hasFinishedEvaluating;
 
-  // A generic "would this void the question" check, derived entirely from
-  // the config's own override rules — never a hardcoded threshold.
-  const willVoid = questionWouldVoid(evaluationConfig, currentScores);
+  const willVoid = questionWouldVoid(evaluationConfig, questionValues);
   const voidWarningClass = willVoid ? "border-2 border-red-500" : "";
 
   const orderedQuestionTypes = orderedEntries(evaluationConfig.questionTypes);
@@ -212,13 +161,13 @@ export const ScoreForm = ({
 
       {willVoid && (
         <div className="rounded-md border-2 border-red-500 bg-red-50 dark:bg-red-950/30 px-3 py-2 text-sm font-medium text-red-700 dark:text-red-300">
-          {t("jury.messages.questionWillBeVoided", "This question will be voided based on the current inputs.")}
+          {t("jury.messages.questionWillBeVoided")}
         </div>
       )}
 
       <div
         data-testid="score-form-group-grid"
-        className="grid grid-cols-1 items-stretch gap-3 [grid-auto-flow:dense] md:grid-cols-2 xl:grid-cols-6"
+        className="grid grid-cols-1 items-stretch gap-3 grid-flow-dense md:grid-cols-2 xl:grid-cols-6"
       >
         {orderedQuestionTypes.map(([sectionId, section]) => {
           const orderedInputs = section.inputs.slice().sort((a, b) => a.order - b.order);
@@ -236,8 +185,8 @@ export const ScoreForm = ({
               inputs={orderedInputs}
               operation={section.operation}
               disabled={isDisabled}
-              values={currentScores[sectionId] ?? {}}
-              onValueChange={(inputId, value) => handleScoreChange(sectionId, inputId, value)}
+              values={questionValues[sectionId] ?? {}}
+              onValueChange={(inputId, value) => onScoreChange(sectionId, inputId, value)}
               className={`${questionGroupSpanClass(orderedInputs.length)} ${
                 sectionId === orderedQuestionTypes[0]?.[0]
                   ? voidWarningClass

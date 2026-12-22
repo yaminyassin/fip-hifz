@@ -2,7 +2,7 @@
 
 You are picking up an in-progress migration/feature program on a Quran-memorization (hifz) competition scoring app. Read this top to bottom before doing anything. It is self-contained.
 
-**Branch:** `feature/minor-fixes` · **Stack:** React 18, Vite 5, TS ~5.6, Firebase 11 (Firestore), TanStack Router/Query/Table, Radix, i18next, npm.
+**Branch:** `feature/minor-fixes` · **Stack:** React 19 + React Compiler, Vite+ (`vp`: Vite 8, Vitest, Oxlint, Oxc type check), TypeScript 7, Tailwind CSS 4, Firebase 13 (Firestore), TanStack Router/Query, Radix, i18next, npm.
 
 ---
 
@@ -55,17 +55,14 @@ The app is now **config-driven per event**. Every event carries its own evaluati
 
 ```bash
 npm install                     # sync node_modules (devDeps incl. vitest, playwright, jsdom, @testing-library/react)
-npx tsc -b                      # typecheck (covers app + node + e2e tsconfigs); must be exit 0
-npm run lint                    # eslint; baseline is 8 errors/9 warnings in PRE-EXISTING untouched files — see §7
-npm run test:unit               # vitest, pure engine + context tests (no emulator); currently 75/75
-npm run test:e2e:emulator       # firestore emulator + seed + playwright; currently 18/18
+npm run validate                # everything below at the same time (~15 s); what CI runs
+npm run check                   # lint + type check of every folder via Vite+ (vp check); must be exit 0
+npm run test:unit               # vitest, pure engine + context tests (no emulator)
+npm run test:rules:emulator     # firestore.rules against the emulator
+npm run test:e2e:emulator       # firestore emulator + production build + playwright
 ```
 
-**GOTCHA — Java for the emulator:** firebase-tools needs Java 21+, but this machine's default `java` is Zulu 17. Prefix emulator commands with:
-```bash
-JAVA_HOME=$(brew --prefix openjdk)/libexec/openjdk.jdk/Contents/Home npm run test:e2e:emulator
-```
-CI (GitHub Actions) uses Temurin 21 and won't hit this.
+**GOTCHA — Java for the emulator:** firebase-tools 16 needs Java 25+. `mise.toml` pins it (`mise install`); without mise, set `JAVA_HOME` to a JDK 25+. CI uses Temurin 25.
 
 The app is **not** yet deployed from this branch; deploy workflows (`.github/workflows/firebase-hosting-*`) run on `main`. Committing to `feature/minor-fixes` does not deploy.
 
@@ -78,7 +75,7 @@ Follow these — they have repeatedly caught real, shipping-blocking bugs this p
 1. **Serialize knowledge first** — write a design doc to `docs/migrations/<task>.md` before code.
 2. **Trial before scale-out** — build on a small representative slice, prove it, then expand.
 3. **Adversarial review is mandatory** — every non-trivial change gets an independent reviewer told "assume the code is wrong," ideally **two different models** (see §8). This caught a stale-baseline conflict, 6 score-corrupting design defects, and an anomalous-data parity bug — all pre-merge.
-4. **Ground truth is objective** — "done" = `tsc` clean + lint clean + relevant tests pass + verified behavior. Never trust an agent's self-report; verify diffs.
+4. **Ground truth is objective** — "done" = `npm run validate` passes + verified behavior. Never trust an agent's self-report; verify diffs.
 5. **No destructive git** — only commit specific named files; never `git stash`/`reset`/`checkout -- .`/`clean`.
 6. **Worktree isolation** for parallel/experimental writes; keep the main tree clean. Commit by fast-forwarding `feature/minor-fixes` to the worktree branch, then `npm install` + verify on the main tree, then remove the worktree.
 7. **No skipped/weakened tests.**
@@ -162,3 +159,15 @@ A single **uncommitted** change sits on top of `476b8ea`. It began as the bounde
 - A couple of niche CSV parser edges (leading quoted-blank delimiter detection; bare-CR-in-quote line numbering).
 
 **Review caveat (honesty):** two-family adversarial review ran as **opus + fable**; **gpt-5.6-sol was hard-rate-limited all session**, and several fixer/reviewer subagents died on it — the final fixes and the scoring-regression corrections were applied and verified by hand plus the full test suite. A sol pass over this diff is the recommended optional follow-up before/after commit.
+
+---
+
+## 12. Performance & Firestore optimization pass (uncommitted)
+
+Built on top of the §11 tree to reduce Firestore bandwidth/reads, browser CPU/memory, and static asset weight while keeping existing production events working without a mandatory migration:
+
+- **External participant photos (`participantPhotos`):** New uploads are downscaled client-side (`src/lib/photo.ts`, ≤800px JPEG, ≤700k base64 chars) and stored at `events/{eventId}/participantPhotos/{participantId}` with `hasPhoto: boolean` on the participant doc (`src/services/participants.ts`, `firestore.rules`). `useParticipantPhoto` reads inline `participants.photo` with zero extra reads for unmigrated events and subscribes to `participantPhotos/{id}` only on `/big-screen` and `ParticipantForm`. `scripts/migrate-participant-photos.mts` moves inline photos off existing events in byte- and op-bounded atomic batches (dry-run by default; `--apply` to write). `scripts/import-participants.mts` writes photos there too, so use it only once the new rules and app are live: an older app does not show those photos.
+- **Listener splitting, sharing, and lingering:** `useParticipantsList` lets admin screens subscribe to `participants` without opening `evaluationScores`/`juryEvaluationInputs`. `useFirestoreListener` scopes its shared registry per `QueryClient` and lingers listeners for 60 s across SPA navigation (evicting other events on switch and closing everything on logout), avoiding `persistentLocalCache` so children's PII is not written to shared-device IndexedDB.
+- **Incremental scoring:** `IncrementalScoringStore` (`src/hooks/incrementalScoring.ts`) indexes decoded score/adjustment docs per participant, caches SHA-256 `assignmentHash`, skips rescoring when only non-scoring fields (`activeQuestion`, `isActive`) change, and ties collection readiness to open listener lifetimes so reopened listeners never mix fresh participants with stale scores.
+- **Boot & asset pipeline:** Parallelized evaluation config prefetch (`src/services/evaluationConfig.ts`) and route prewarming (`<Prewarm*>` without publishing while config is loading), removed `framer-motion` from `/` in favor of CSS keyframes, converted all 8 Cera/CeraPRO `.ttf` fonts to lossless `.woff2` (`woff2_compress`) and `background.png` to lossless `.webp`, deferred `firebase/analytics` to idle post-load in real production only, split vendor/tab chunks with offline-safe `LazyBoundary` + idle preloading, added `Cache-Control: public, max-age=31536000, immutable` for `/assets/**` in `firebase.json`, eliminated `addJury`'s second write, and updated `RollingNumber` via DOM ref at 50 ms.
+- **Safe deploy order:** deploy `firestore.rules` first (allows `hasPhoto` and `participantPhotos/{id}` while staying compatible with existing inline `photo`), then deploy Hosting, then optionally run `scripts/migrate-participant-photos.mts --project <id>` (dry-run first, then `--apply`) to realize the full bandwidth/latency reduction on existing events.

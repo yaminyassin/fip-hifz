@@ -1,25 +1,16 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env vpx
 /**
- * Provisions a NEW event together with its EvaluationConfig, per
- * docs/migrations/phase-1-greenfield.md section 5 ("Trial event to build
- * against"). Greenfield rule: an event does not exist as far as the app is
- * concerned until both its descriptor (`events/{eventId}`) and its config
- * document (`events/{eventId}/app_config/evaluation`) are written together,
- * from the same validated, hashed config object, in one batch.
+ * Provisions a new event: its descriptor and its config, validated first and
+ * written in one batch, because an event with only one of them does not load.
  *
- * Uses `firebase-admin` (works against either target):
- *   - Firestore emulator: set FIRESTORE_EMULATOR_HOST (e.g. 127.0.0.1:8080)
- *     before running. firebase-admin auto-detects the emulator from this
- *     env var; no credentials needed.
- *   - A real Firestore project: set GOOGLE_APPLICATION_CREDENTIALS to a
- *     service account key and pass --project <projectId>.
- *
- * Fail-closed provisioning: `validateEvaluationConfig` runs BEFORE any
- * write. An invalid config aborts the script with no writes made.
+ * The target is either
+ *   - the emulator: set FIRESTORE_EMULATOR_HOST; no credentials needed.
+ *   - a real project: set GOOGLE_APPLICATION_CREDENTIALS to a service account key
+ *     and pass --project <projectId>.
  *
  * Usage:
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
- *     npx tsx scripts/provision-event.mts --event demo-2026 --project demo-fip-hifz
+ *     npx vpx scripts/provision-event.mts --event demo-2026 --project demo-fip-hifz
  */
 import { initializeApp, applicationDefault, getApps } from "firebase-admin/app";
 import {
@@ -58,15 +49,15 @@ function parseArgs(argv: readonly string[]): CliArgs {
   };
 }
 
-/** Converts a client-SDK Timestamp (used by the pure config builder, which
- * cannot import firebase-admin without breaking its "no app-level imports"
- * contract) into an admin-SDK Timestamp for the actual Firestore write. */
+/**
+ * The config builder uses the client SDK's Timestamp, firebase-admin has its
+ * own.
+ */
 function toAdminTimestamp(ts: Timestamp): AdminTimestamp {
   return AdminTimestamp.fromMillis(ts.toMillis());
 }
 
-/** Picks a representative page near the middle of a slot's range — a
- * deterministic, reproducible "assigned question" for seed participants. */
+/** A predictable "drawn" page for the seeded participants. */
 function midpointPage(startPage: number, endPage: number): number {
   return Math.floor((startPage + endPage) / 2);
 }
@@ -104,9 +95,6 @@ async function provisionEvent(
     provisionedAt: toAdminTimestamp(provisionedAt),
   });
 
-  // Seed a couple of participants per category, each with a category that
-  // exists in config.categories and an assignedQuestions page array drawn
-  // from that category's question slots — never a hardcoded category 'A'.
   const categoryIds = Object.keys(config.categories);
   let participantIndex = 0;
   for (const categoryId of categoryIds) {
@@ -135,7 +123,6 @@ async function provisionEvent(
     });
   }
 
-  // Seed one jury member.
   batch.set(db.doc(`events/${eventId}/jury/demo-jury-one`), {
     id: "demo-jury-one",
     name: "Demo Jury One",
@@ -153,8 +140,6 @@ async function main(): Promise<void> {
   const provisionedAt = Timestamp.now();
   const config = await buildExampleEvaluationConfig(provisionedAt);
 
-  // Fail-closed provisioning: never write a config that doesn't pass its
-  // own validator.
   const validation = validateEvaluationConfig(config);
   if (!validation.ok) {
     console.error(`Refusing to provision "${eventId}": config failed validation:`);

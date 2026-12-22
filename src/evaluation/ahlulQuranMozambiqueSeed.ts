@@ -13,26 +13,14 @@ import type {
 } from "./types";
 
 /**
- * The `jury-first-v2` config for the Ahlul Qur'an International Competition —
- * Mozambique, transcribed from the organizer's category sheet. The scheme is
- * documented in docs/ahlul-quran-mozambique-event.md.
+ * The config of the Ahlul Qur'an International Competition in Mozambique, see
+ * docs/ahlul-quran-mozambique-event.md.
  *
- * Two things make this a real config rather than a copy of
- * `exampleConfigSeed.ts`:
+ * Categories are given as a Juz span and a number of questions. The page ranges
+ * are computed from those, so the two cannot disagree.
  *
- * 1. CATEGORIES ARE DERIVED, NOT TRANSCRIBED. Every category is declared as a
- *    Juz span plus a question count; the authoritative `pageRange` for each
- *    question slot is computed from `juzToPageMap` by `splitIntoSlots`. This
- *    is exactly the build-time authoring use that map documents, and it means
- *    a page range can never silently disagree with the Juz span it claims to
- *    cover. `ahlulQuranMozambiqueSeed.test.ts` pins the derivation against the
- *    ranges published in docs/migrations/phase-1-evaluation-model.md.
- *
- * 2. TAJWEED HAS ONE INPUT, NOT TWO. The Lisbon rubric this event otherwise
- *    follows scores Tajweed as major (weight 2) + minor (weight 1). This event
- *    scores minor mistakes only, per the organizer. There is deliberately no
- *    `major` input left behind at weight 0 — a scored input must have a weight
- *    > 0, and an unused input would still be rendered to every juror.
+ * Tajweed has minor mistakes only, as the organizer asked. There is no major
+ * mistake with weight 0, because jurors would still see it.
  */
 
 export const AHLUL_QURAN_MOZAMBIQUE_EVENT_ID =
@@ -40,10 +28,6 @@ export const AHLUL_QURAN_MOZAMBIQUE_EVENT_ID =
 
 export const AHLUL_QURAN_MOZAMBIQUE_CONFIG_VERSION =
   "ahlul-quran-mozambique-v1";
-
-// ---------------------------------------------------------------------------
-// Categories
-// ---------------------------------------------------------------------------
 
 interface CategorySpec {
   id: string;
@@ -64,9 +48,7 @@ const CATEGORY_SPECS: readonly CategorySpec[] = [
   { id: "D", label: "D — Full Qur'an", juz: { start: 1, end: 30 }, questionCount: 3 },
 ];
 
-/** Integer Juz only: `juzToPageMap` also carries the fractional 2.5 entry,
- * which overlaps Juz 3 and would make page→Juz lookup ambiguous. The integer
- * entries are contiguous and non-overlapping from page 3 to page 596. */
+/** Only whole Juz: `juzToPageMap` also has a 2.5, which overlaps Juz 3. */
 const INTEGER_JUZ = Object.entries(juzToPageMap)
   .map(([juz, range]) => ({ juz: Number(juz), ...range }))
   .filter((entry) => Number.isInteger(entry.juz))
@@ -91,12 +73,9 @@ function juzForPage(page: number): number {
 }
 
 /**
- * Splits a page span into `count` consecutive slots: the first `count - 1`
- * slots take `floor(total / count)` pages each and the last slot takes the
- * remainder. This is the rule that reproduces every published category split
- * in docs/migrations/phase-1-evaluation-model.md exactly (A1, A2, C1, D1, M1
- * are all pinned in the test), so it is the event's authoring rule rather
- * than one of several defensible roundings.
+ * Consecutive slots of `floor(total / count)` pages; the last one takes the
+ * remainder. This gives every category split in
+ * docs/migrations/phase-1-evaluation-model.md.
  */
 export function splitIntoSlots(
   startPage: number,
@@ -114,9 +93,7 @@ export function splitIntoSlots(
     slots.push({
       questionNumber: index + 1,
       pageRange: { startPage: cursor, endPage: slotEnd },
-      // Display/provenance only — pageRange stays authoritative. Derived from
-      // the pages the slot actually covers, so the big screen's min/max across
-      // slots reproduces the category's declared Juz span.
+      // For display only; `pageRange` decides.
       sourceJuzRange: { start: juzForPage(cursor), end: juzForPage(slotEnd) },
     });
     cursor = slotEnd + 1;
@@ -133,12 +110,9 @@ function buildCategory(spec: CategorySpec, order: number): EventCategoryDefiniti
     order,
     questionCount: spec.questionCount,
     questionSlots: splitIntoSlots(startPage, endPage, spec.questionCount),
-    // assetRef is deliberately unset. The category art in src/assets/categories
-    // was drawn for the LISBON scheme, where the same letters mean different
-    // Juz spans — Lisbon's A2 card reads "5 AJZA (26-30)", but A2 here is a
-    // single Juz (Alif Lam Mim). Pointing at those files would print a wrong
-    // range on the audience big screen; an absent assetRef just renders
-    // nothing. Set this once artwork exists for THIS scheme.
+    // No `assetRef`: the artwork in src/assets/categories is of the Lisbon
+    // event, where the same letters mean other Juz (its A2 card reads "5 AJZA
+    // (26-30)"). Set it once there is artwork for this event.
   };
 }
 
@@ -148,10 +122,6 @@ const categories: Record<string, EventCategoryDefinition> = Object.fromEntries(
 
 export const AHLUL_QURAN_MOZAMBIQUE_CATEGORY_IDS: readonly string[] =
   CATEGORY_SPECS.map((spec) => spec.id);
-
-// ---------------------------------------------------------------------------
-// Question types (Lisbon rubric, Tajweed reduced to minor mistakes only)
-// ---------------------------------------------------------------------------
 
 const counter = (
   id: string,
@@ -185,10 +155,9 @@ const informational = (
   role: "informational",
 });
 
-/** Labels match the strings already shipped in the app's EN translations
- * (`jury.categories.*`), so jurors see the wording they are used to. The jury
- * UI renders `label.default` from the config rather than an i18n key, so these
- * strings are what actually appear on screen. */
+/**
+ * Jurors see these labels. The wording is that of the app's own translations.
+ */
 const questionTypes: Record<string, QuestionTypeDefinition> = {
   hifdh: {
     id: "hifdh",
@@ -289,12 +258,7 @@ const scoringSection = {
   rounding: "ecmascript-math-round" as const,
 };
 
-/**
- * Builds the event's config, computing `scoringFingerprint` and `contentHash`
- * from the same canonical fields a reader reconstructs. `provisionedAt` is the
- * caller's choice (fixed in tests, wall clock when provisioning) since it is
- * excluded from both hashes.
- */
+/** `provisionedAt` is not part of the hashes. */
 export async function buildAhlulQuranMozambiqueConfig(
   provisionedAt: Timestamp
 ): Promise<EventEvaluationConfigV2> {

@@ -92,13 +92,13 @@ user-visible changes were also driven in Chrome against the Firestore emulator.
 |---|---|
 | Event identity + persistence | `src/contexts/EventContext.tsx` |
 | Fail-closed gate | `src/components/EvaluationConfigGate.tsx` |
-| Jury scoring panel (gated) | `src/components/ui/JuryScoringPanel.tsx` (new), `src/routes/jury.lazy.tsx` |
+| Jury scoring panel (gated) | `src/components/ui/JuryScoringPanel.tsx` (new), `src/routes/jury.tsx` |
 | Scoring engine | `src/evaluation/scoringEngine.ts` |
 | Listener registry | `src/hooks/useFirestoreListener.ts` |
 | Active participant + optimistic writes | `src/hooks/useActiveParticipant.ts`, `useUpdateActiveQuestion.ts`, `useUpdateParticipantQuestion.ts` |
-| Listener-error surface | `src/hooks/useParticipants.ts` (`useParticipantsListenerError`), `src/routes/participants.lazy.tsx` |
+| Listener-error surface | `src/hooks/useParticipants.ts` (`useParticipantsListenerError`), `src/routes/participants.tsx` |
 | Quran static assets | `public/quran/mushaf-v1/*.webp` + `manifest.json`, `src/hooks/useQuranPage.ts`, `src/components/ui/QuranViewer.tsx`, `firebase.json` (headers) |
-| Big-screen range | `src/routes/big-screen.lazy.tsx` |
+| Big-screen range | `src/routes/big-screen.tsx` |
 | i18n | `src/locales/{en,pt}/translation.json`, `src/components/ui/ParticipantForm.tsx` |
 | CI | `.github/workflows/ci.yml` |
 | Tests added | `src/components/ui/QuranViewer.test.tsx`, `e2e/eventFallback.spec.ts`, plus cases in `scoringEngine.test.ts` / `useParticipants.test.ts` |
@@ -190,7 +190,6 @@ Key points:
   decision.
 - **Schedule day/time i18n** — the day labels feed a persisted `scheduled`
   string; needs storing structured values instead.
-- **Tailwind 4 / Vite 8 / React 19** upgrades — risky, deferred.
 - **Higher-resolution Quran scans** if the current "_small" images look soft on a
   large display.
 - Audience-display (big-screen/quran-page) disconnect banner — the participants
@@ -202,14 +201,11 @@ Key points:
 
 ```bash
 npm install
-npx tsc -b            # 0
-npm run lint          # 0 errors
-npm run test:unit     # 180
-JAVA_HOME=$(brew --prefix openjdk)/... npm run test:e2e:emulator   # 22/22 (needs JDK 21+)
+npm run validate      # lint, types, unit, rules and browser tests; needs JDK 25+
 ```
 
-To drive the real app against seeded data: run the Firestore emulator + seed +
-`npm run dev` (wired to the emulator via `playwright.config.ts`'s env), then open
+To drive the real app against seeded data: `npm run journey:up`, load the sample
+event with the command it prints, then open
 `/participants?event=demo-2026`, `/quran-page`, `/big-screen`, `/jury`.
 
 Nothing is deployed. To verify in a real Firebase environment without touching
@@ -247,3 +243,73 @@ production, use a Hosting preview channel:
    mutations were writing the unscoped `["activeParticipant"]`, a different cache
    entry the reader never saw, so the optimistic update was invisible.
 </details>
+
+---
+
+## 8. Dependency and tooling update (December 2026)
+
+**Versions.** Every package is on its latest release: TypeScript 7, Tailwind
+CSS 4, Firebase 13, firebase-tools 16, date-fns 4, i18next 27, react-i18next 18,
+lucide-react 1, react-day-picker 10 and framer-motion 15 are the major ones.
+`xlsx` now comes from the SheetJS server, because the copy on npm is abandoned
+and has known vulnerabilities.
+
+Held back on purpose:
+
+| Package | Why |
+| --- | --- |
+| `@types/node` 24 | Must match the Node version in `.node-version`. |
+| `oxc-transform-react` 0.156 | The newest one `@vitejs/plugin-react` accepts. |
+| A private TypeScript 6 (`overrides`) | Only for the TanStack Router lint plugin, whose parser does not support TypeScript 7 yet. |
+
+**Tooling.** The React Compiler runs in Oxc instead of Babel, and `vp check`
+replaces `tsc`. A production build fails when the compiler cannot compile a
+component; without that, the component would silently lose its memoisation.
+
+**Tailwind 4** has no `tailwind.config.js`: the theme is in `src/index.css`. It
+needs Safari 16.4, Chrome 111 or Firefox 128, or newer.
+
+**Checks.** `npm run validate` went from about 4 minutes to about 15 seconds,
+with the same tests. The browser tests run in parallel with one database per
+worker, and the data is reloaded before every test, so no test depends on what an
+earlier one left behind. They run against the production build. CI runs the same
+command.
+
+**Java 25** is now required for the Firestore emulator (`mise install`).
+
+**Best practices.** The code was compared with the current documentation of each
+library, and with the skill files that TanStack ships in its packages. What
+changed:
+
+- **Router.** The router plugin splits the routes (`autoCodeSplitting`), so there
+  are no `.lazy.tsx` files any more. The event comes from the router's search
+  parameters instead of `window.history`. A crashed page shows a message with a
+  Retry button.
+- **Query.** The keys of the live data and their types are in one place,
+  `src/hooks/liveQueries.ts`.
+- **i18next.** Translation keys are type-checked (`src/i18next.d.ts`), counts use
+  plural forms, and `<html lang>` follows the language.
+- **Firestore.** Photos are left out of the indexes (`firestore.indexes.json`):
+  they are large and nothing searches by them.
+- **Playwright.** Tests look for roles and labels instead of CSS selectors, and a
+  failure leaves a trace.
+
+Defects that came up along the way, all fixed:
+
+- An event id of only digits, like `?event=2026`, was ignored.
+- A page opened without `?event=` skipped the access code of the last event.
+- With a browser in British or American English, the language button needed two
+  clicks.
+- Activating a participant, changing the page and marking someone as done said
+  nothing when they failed.
+- The bonus slider and the page buttons of the admin panel had no name for
+  screen readers.
+- On screens narrower than 1024 pixels, the big screen showed the Quran page only
+  a few pixels high. In the jury's Quran sheet, the bottom of the page was
+  behind the close button.
+- "Jury Evaluations" could read "2 of 1" after a juror logged out.
+- In the participant form, an error stayed after its field was filled in.
+- Ctrl-C on `npm run journey:up` threw the data away instead of saving it.
+- An interrupted `npm run validate` could report success, and a killed one could
+  leave servers running that blocked the next run.
+- `npm run verify:emulator` failed on the data of `npm run seed:emulator`.

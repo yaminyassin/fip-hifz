@@ -1,10 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { buildExampleEvaluationConfig } from "../exampleConfigSeed";
 
-// docs/migrations/phase-1-greenfield.md section 5, "Trial event to build
-// against" — the authoritative question-slot page ranges for the three
-// example categories.
+// From docs/migrations/phase-1-greenfield.md, section 5.
 const EXPECTED_RANGES: Record<string, [number, number][]> = {
   CAT_A: [
     [3, 51],

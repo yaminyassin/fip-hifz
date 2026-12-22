@@ -27,16 +27,13 @@ export const JuryHeader = ({
 
   return (
     <div className="bg-white shadow-md p-4">
-      <div className="flex justify-between items-center max-w-7xl mx-auto">
-        {/* Left: Title */}
+      <div className="flex flex-wrap items-center justify-between gap-3 max-w-7xl mx-auto">
         <div className="flex items-center">
           <h1 className="text-xl font-bold">{t("jury.title")}</h1>
         </div>
 
-        {/* Center: Participant Info */}
         {participant && (
-          <div className="flex items-center gap-3 bg-gray-50 rounded-lg px-4 py-2">
-            {/* Participant Flag */}
+          <div className="order-last flex w-full items-center gap-3 rounded-lg bg-gray-50 px-4 py-2 lg:order-0 lg:w-auto">
             <div className="w-8 h-8 rounded-md overflow-hidden flex items-center justify-center bg-gray-100">
               {participant.flag ? (
                 <span className="text-2xl" aria-hidden="true">
@@ -47,15 +44,13 @@ export const JuryHeader = ({
               )}
             </div>
 
-            {/* Participant Details */}
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="font-semibold text-gray-900">
                 {participant.name}
               </span>
               <span className="text-gray-600">|</span>
-              <span className="text-gray-600">{participant.age} years old</span>
+              <span className="text-gray-600">{t("jury.yearsOld", { count: participant.age })}</span>
               <span className="text-gray-600">|</span>
-              {/* Category Badge */}
               <div className="bg-blue-500 text-white px-3 py-1 rounded-full text-sm font-medium">
                 {participant.category}
                 {participant.assignedQuestions &&
@@ -75,7 +70,6 @@ export const JuryHeader = ({
           </div>
         )}
 
-        {/* Right: User Info and Logout */}
         <div className="flex items-center gap-4">
           {juryMember && (
             <div className="flex items-center gap-3 text-gray-600">
@@ -96,7 +90,6 @@ export const JuryHeader = ({
                 <span className="font-medium">{juryMember.name}</span>
               </div>
 
-              {/* Active Status Indicator */}
               <div className="flex items-center gap-1">
                 <div
                   className={`w-2 h-2 rounded-full ${juryMember.isActive
@@ -111,8 +104,8 @@ export const JuryHeader = ({
                     }`}
                 >
                   {juryMember.isActive
-                    ? t("common.active", "Active")
-                    : t("common.inactive", "Inactive")
+                    ? t("common.active")
+                    : t("common.inactive")
                   }
                 </span>
               </div>

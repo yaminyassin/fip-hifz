@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -11,9 +11,9 @@ import {
   initializeEmulatorFirestore,
 } from "../scripts/import-participants.mts";
 import { getEmulatorFirestore } from "./firestoreTestClient";
+import { PROJECT_ID } from "./worker";
 
 const EVENT_ID = "demo-2026";
-const PROJECT_ID = "demo-fip-hifz";
 const REPOSITORY_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TEST_IDS = [
   "import_amina_rahman",
@@ -103,10 +103,7 @@ function participantRow(
 }
 
 /**
- * A complete participant document, used where a test only needs an id to be
- * OCCUPIED. It has to be a real participant rather than a `{ name }` stub:
- * firestore.rules shape-validates every client write, and in production an
- * occupied id always belongs to a full participant anyway.
+ * A complete participant, because firestore.rules refuses a `{ name }` stub.
  */
 function occupyingParticipant(name: string): Record<string, unknown> {
   return {
@@ -145,7 +142,7 @@ async function participantIds(): Promise<string[]> {
 
 test("participant importer is dry-run by default, writes canonical documents atomically, and fails closed", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "participant-import-e2e-"));
-  const adminFirestore = initializeEmulatorFirestore(PROJECT_ID);
+  const adminFirestore = initializeEmulatorFirestore(PROJECT_ID, [PROJECT_ID]);
   const firestore = getEmulatorFirestore();
 
   try {
@@ -208,6 +205,7 @@ test("participant importer is dry-run by default, writes canonical documents ato
       activeQuestion: 0,
     });
     expect(amina.data()?.photo).toBeUndefined();
+    expect(amina.data()?.hasPhoto).toBe(false);
     expect(amina.data()?.createdAt?.toMillis()).toBeGreaterThan(0);
     expect(amina.data()?.updatedAt?.toMillis()).toBeGreaterThan(0);
 
@@ -235,9 +233,14 @@ test("participant importer is dry-run by default, writes canonical documents ato
       scheduled: "S3",
       assignedQuestions: [],
       activeQuestion: 0,
-      photo: photoBytes.toString("base64"),
+      hasPhoto: true,
     });
-    expect(maryam.data()?.photo).not.toContain("data:");
+    // The photo is a document of its own, so lists do not download it.
+    expect(maryam.data()).not.toHaveProperty("photo");
+    const maryamPhoto = await getDoc(
+      doc(firestore, "events", EVENT_ID, "participantPhotos", "import_maryam_ali")
+    );
+    expect(maryamPhoto.data()?.photo).toBe(photoBytes.toString("base64"));
 
     const invalidCsv = await writeParticipantCsv(directory, "invalid.csv", [
       participantRow("Invalid Valid", "Person", "18", "Portugal", "CAT_A", "S4"),

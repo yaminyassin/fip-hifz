@@ -1,207 +1,267 @@
-import { useEffect, useRef } from "react";
-import {
-    Query,
-    DocumentReference,
-    onSnapshot,
-    Unsubscribe,
-    QuerySnapshot,
-    DocumentSnapshot,
-    FirestoreError
-} from "firebase/firestore";
+import { useEffect, useEffectEvent } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { DocumentReference, FirestoreError, Query } from "firebase/firestore";
+import { listen, type Snapshot } from "@/lib/listen";
 
-// Global listener registry to prevent duplicate listeners
-const activeListeners = new Map<string, {
-    unsubscribe: Unsubscribe;
-    refCount: number;
-    callbacks: Set<(data: unknown) => void>;
-    currentData: unknown;
-}>();
+/**
+ * An unused listener stays open this long, so that switching pages does not
+ * open it again.
+ */
+const DEFAULT_LINGER_MS = 60_000;
 
-interface UseFirestoreListenerOptions<T> {
-    query: Query | DocumentReference | null;
-    key: string;
-    onData: (data: T) => void;
-    onError?: (error: FirestoreError) => void;
-    transform?: (snapshot: QuerySnapshot | DocumentSnapshot) => T;
-    enabled?: boolean;
+interface Subscriber {
+  onData: (snapshot: Snapshot, isFirst: boolean) => void;
+  onError: (error: FirestoreError) => void;
+}
+
+interface SharedListener {
+  key: string;
+  eventId: string | null;
+  unsubscribe: () => void;
+  subscribers: Set<Subscriber>;
+  closeHandlers: Map<string, () => void>;
+  latest: Snapshot | undefined;
+  lingerTimer: ReturnType<typeof setTimeout> | undefined;
+}
+
+type ListenerRegistry = Map<string, SharedListener>;
+
+// Per QueryClient, so that tests do not share listeners.
+const registries = new WeakMap<QueryClient, ListenerRegistry>();
+let latestRegistry: ListenerRegistry | null = null;
+
+function registryFor(queryClient: QueryClient): ListenerRegistry {
+  let registry = registries.get(queryClient);
+  if (!registry) {
+    registry = new Map();
+    registries.set(queryClient, registry);
+  }
+  latestRegistry = registry;
+  return registry;
+}
+
+function runCloseHandlers(listener: SharedListener) {
+  if (listener.closeHandlers.size === 0) return;
+  const handlers = [...listener.closeHandlers.values()];
+  listener.closeHandlers.clear();
+  for (const handler of handlers) {
+    try {
+      handler();
+    } catch (error) {
+      console.error(`Error in onClose handler for ${listener.key}:`, error);
+    }
+  }
+}
+
+function closeListener(registry: ListenerRegistry, listener: SharedListener) {
+  if (listener.lingerTimer !== undefined) {
+    clearTimeout(listener.lingerTimer);
+    listener.lingerTimer = undefined;
+  }
+  listener.unsubscribe();
+  if (registry.get(listener.key) === listener) {
+    registry.delete(listener.key);
+  }
+  runCloseHandlers(listener);
+}
+
+function evictLingeringForOtherEvents(registry: ListenerRegistry, activeEventId: string) {
+  registry.forEach((listener) => {
+    if (
+      listener.subscribers.size === 0 &&
+      listener.eventId !== null &&
+      listener.eventId !== activeEventId
+    ) {
+      closeListener(registry, listener);
+    }
+  });
+}
+
+function openListener(
+  registry: ListenerRegistry,
+  key: string,
+  eventId: string | null,
+  target: Query | DocumentReference
+): SharedListener {
+  const listener: SharedListener = {
+    key,
+    eventId,
+    unsubscribe: () => {},
+    subscribers: new Set(),
+    closeHandlers: new Map(),
+    latest: undefined,
+    lingerTimer: undefined,
+  };
+  registry.set(key, listener);
+  listener.unsubscribe = listen<Snapshot>(
+    target,
+    (snapshot) => {
+      listener.latest = snapshot;
+      listener.subscribers.forEach((subscriber) => {
+        try {
+          subscriber.onData(snapshot, false);
+        } catch (error) {
+          console.error(`Error in callback for ${key}:`, error);
+        }
+      });
+    },
+    (error) => {
+      // Terminal: Firestore delivers nothing more after this. Forget the
+      // listener so the next component that mounts opens a fresh one.
+      if (listener.lingerTimer !== undefined) {
+        clearTimeout(listener.lingerTimer);
+        listener.lingerTimer = undefined;
+      }
+      if (registry.get(key) === listener) registry.delete(key);
+      runCloseHandlers(listener);
+      listener.subscribers.forEach((subscriber) => subscriber.onError(error));
+    }
+  );
+  return listener;
+}
+
+function subscribe(
+  registry: ListenerRegistry,
+  key: string,
+  eventId: string | null,
+  lingerMs: number,
+  target: Query | DocumentReference,
+  subscriber: Subscriber,
+  onClose?: { id: string; fn: () => void }
+): () => void {
+  if (eventId !== null) {
+    evictLingeringForOtherEvents(registry, eventId);
+  }
+
+  const listener = registry.get(key) ?? openListener(registry, key, eventId, target);
+  if (listener.lingerTimer !== undefined) {
+    clearTimeout(listener.lingerTimer);
+    listener.lingerTimer = undefined;
+  }
+  if (onClose) {
+    listener.closeHandlers.set(onClose.id, onClose.fn);
+  }
+  listener.subscribers.add(subscriber);
+  if (listener.latest) subscriber.onData(listener.latest, true);
+
+  return () => {
+    listener.subscribers.delete(subscriber);
+    if (listener.subscribers.size > 0) return;
+
+    if (lingerMs <= 0) {
+      closeListener(registry, listener);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      listener.lingerTimer = undefined;
+      if (listener.subscribers.size === 0) {
+        closeListener(registry, listener);
+      }
+    }, lingerMs);
+    // Do not keep Node/test processes alive waiting on a linger window.
+    if (typeof timer === "object" && "unref" in timer && typeof timer.unref === "function") {
+      timer.unref();
+    }
+    listener.lingerTimer = timer;
+  };
+}
+
+interface UseFirestoreListenerOptions<T extends Snapshot> {
+  /**
+   * Identifies what is listened to; hooks that pass the same key share one
+   * listener, and a new key means a new listener. Null listens to nothing.
+   */
+  key: string | null;
+  /** Event this listener belongs to, so switching events evicts old lingering ones. */
+  eventId?: string | null;
+  /** How long to keep the listener alive after the last consumer unmounts. */
+  lingerMs?: number;
+  /** Builds the target. Called once per listener, so it needs no memoizing. */
+  target: () => Query | DocumentReference;
+  onData: (snapshot: T, isFirst: boolean) => void;
+  onError: (error: FirestoreError) => void;
+  /**
+   * Called when the underlying shared listener actually closes (linger expiry,
+   * terminal error, event eviction, or explicit cleanup). Receives the eventId
+   * that listener was opened for.
+   */
+  onClose?: (closedEventId: string | null) => void;
+  /** Deduplication key for `onClose` on a shared listener. */
+  onCloseId?: string;
 }
 
 /**
- * A centralized hook for managing Firestore listeners that prevents duplicate listeners
- * and properly cleans up resources.
+ * Listens while the component is mounted. Components with the same key share
+ * one listener.
  */
-export function useFirestoreListener<T>({
-    query,
-    key,
-    onData,
-    onError = console.error,
-    transform,
-    enabled = true
+export function useFirestoreListener<T extends Snapshot>({
+  key,
+  eventId = null,
+  lingerMs = DEFAULT_LINGER_MS,
+  target,
+  onData,
+  onError,
+  onClose,
+  onCloseId,
 }: UseFirestoreListenerOptions<T>) {
-    const callbackRef = useRef(onData);
+  const queryClient = useQueryClient();
+  const buildTarget = useEffectEvent(target);
+  const handleData = useEffectEvent((snapshot: Snapshot, isFirst: boolean) =>
+    onData(snapshot as T, isFirst)
+  );
+  const handleError = useEffectEvent((error: FirestoreError) => onError(error));
+  const handleClose = useEffectEvent((closedEventId: string | null) => {
+    onClose?.(closedEventId);
+  });
+  const hasOnClose = onClose !== undefined;
 
-    // Keep callback up to date
-    callbackRef.current = onData;
-
-    // A single stable subscriber per hook instance. It always invokes the
-    // LATEST onData (via callbackRef), but its own identity never changes, so
-    // the registry Set's add-on-subscribe and delete-on-cleanup use the same
-    // reference. Adding callbackRef.current directly leaks: onData is usually a
-    // fresh closure each render, so the value deleted at cleanup differs from
-    // the one added, accumulating stale callbacks that fire on every snapshot.
-    const subscriberRef = useRef<(data: unknown) => void>((data) =>
-      callbackRef.current(data as T)
+  useEffect(() => {
+    if (key === null) return;
+    const registry = registryFor(queryClient);
+    let seenFirst = false;
+    const boundEventId = eventId;
+    return subscribe(
+      registry,
+      key,
+      eventId,
+      lingerMs,
+      buildTarget(),
+      {
+        onData: (snapshot) => {
+          const isFirst = !seenFirst;
+          seenFirst = true;
+          handleData(snapshot, isFirst);
+        },
+        onError: (error) => handleError(error),
+      },
+      hasOnClose ? { id: onCloseId ?? key, fn: () => handleClose(boundEventId) } : undefined
     );
-
-    useEffect(() => {
-        if (!query || !enabled) return;
-
-        // Capture the stable subscriber once so subscribe and cleanup use the
-        // exact same reference.
-        const subscriber = subscriberRef.current;
-
-        // Check if we already have an active listener for this key
-        const existingListener = activeListeners.get(key);
-
-        if (existingListener) {
-            // Add this component's callback to the existing listener
-            existingListener.callbacks.add(subscriber);
-            existingListener.refCount++;
-
-            // Immediately provide current data if available
-            if (existingListener.currentData !== undefined) {
-                callbackRef.current(existingListener.currentData as T);
-            }
-
-            return () => {
-                // Remove this component's callback
-                existingListener.callbacks.delete(subscriber);
-
-                // Decrement reference count on cleanup
-                if (existingListener.refCount > 1) {
-                    existingListener.refCount--;
-                } else {
-                    // Last reference, actually unsubscribe
-                    existingListener.unsubscribe();
-                    activeListeners.delete(key);
-                }
-            };
-        }
-
-        // Create new listener
-        let unsubscribe: Unsubscribe;
-        const callbacks = new Set<(data: unknown) => void>();
-        callbacks.add(subscriber);
-
-        // Handle both Query and DocumentReference types
-        if ('type' in query && query.type === 'query') {
-            // It's a Query
-            unsubscribe = onSnapshot(
-                query as Query,
-                {
-                    includeMetadataChanges: false
-                },
-                (snapshot) => {
-                    try {
-                        const data = transform ? transform(snapshot) : snapshot as T;
-
-                        // Update current data and notify all callbacks
-                        const listener = activeListeners.get(key);
-                        if (listener) {
-                            listener.currentData = data;
-                            listener.callbacks.forEach(callback => {
-                                try {
-                                    callback(data);
-                                } catch (error) {
-                                    console.error(`Error in callback for ${key}:`, error);
-                                }
-                            });
-                        }
-                    } catch (error) {
-                        console.error(`Error processing snapshot for ${key}:`, error);
-                        onError(error as FirestoreError);
-                    }
-                },
-                (error) => {
-                    console.error(`Firestore listener error for ${key}:`, error);
-                    onError(error);
-                }
-            );
-        } else {
-            // It's a DocumentReference
-            unsubscribe = onSnapshot(
-                query as DocumentReference,
-                {
-                    includeMetadataChanges: false
-                },
-                (snapshot) => {
-                    try {
-                        const data = transform ? transform(snapshot) : snapshot as T;
-
-                        // Update current data and notify all callbacks
-                        const listener = activeListeners.get(key);
-                        if (listener) {
-                            listener.currentData = data;
-                            listener.callbacks.forEach(callback => {
-                                try {
-                                    callback(data);
-                                } catch (error) {
-                                    console.error(`Error in callback for ${key}:`, error);
-                                }
-                            });
-                        }
-                    } catch (error) {
-                        console.error(`Error processing snapshot for ${key}:`, error);
-                        onError(error as FirestoreError);
-                    }
-                },
-                (error) => {
-                    console.error(`Firestore listener error for ${key}:`, error);
-                    onError(error);
-                }
-            );
-        }
-
-        // Store in registry
-        activeListeners.set(key, {
-            unsubscribe,
-            refCount: 1,
-            callbacks,
-            currentData: undefined
-        });
-
-        // Cleanup function
-        return () => {
-            const listener = activeListeners.get(key);
-            if (listener) {
-                // Remove this component's callback
-                listener.callbacks.delete(subscriber);
-
-                if (listener.refCount > 1) {
-                    listener.refCount--;
-                } else {
-                    // Last reference, actually unsubscribe
-                    listener.unsubscribe();
-                    activeListeners.delete(key);
-                }
-            }
-        };
-    }, [query, key, enabled]); // Removed onData from dependencies since we use ref
+  }, [queryClient, key, eventId, lingerMs, hasOnClose, onCloseId]);
 }
 
-// Helper function to get listener stats (useful for debugging)
-export function getListenerStats() {
-    const stats: Record<string, number> = {};
-    activeListeners.forEach((listener, key) => {
-        stats[key] = listener.refCount;
-    });
-    return stats;
+export function cleanupEventListeners(queryClient: QueryClient, eventId: string) {
+  const registry = registries.get(queryClient);
+  if (!registry) return;
+  registry.forEach((listener) => {
+    if (listener.eventId === eventId) {
+      closeListener(registry, listener);
+    }
+  });
 }
 
-// Clean up all listeners (useful for logout or major state changes)
-export function cleanupAllListeners() {
-    activeListeners.forEach((listener) => {
-        listener.unsubscribe();
-    });
-    activeListeners.clear();
-} 
+/** How many components use each active listener (for the performance monitor). */
+export function getListenerStats(): Record<string, number> {
+  if (!latestRegistry) return {};
+  const entries: Array<[string, number]> = [];
+  latestRegistry.forEach((listener, key) => {
+    if (listener.subscribers.size > 0) entries.push([key, listener.subscribers.size]);
+  });
+  return Object.fromEntries(entries);
+}
+
+export function cleanupAllListeners(queryClient?: QueryClient) {
+  const registry = queryClient ? registries.get(queryClient) : latestRegistry;
+  if (!registry) return;
+  [...registry.values()].forEach((listener) => closeListener(registry, listener));
+}

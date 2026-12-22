@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { buildExampleEvaluationConfig } from "../exampleConfigSeed";
 import { draftFromConfig, emptyDraft, stampDraft } from "../configDraft";
@@ -9,13 +9,7 @@ import { validateEvaluationConfig } from "../configValidation";
 const AT = Timestamp.fromDate(new Date("2026-01-01T00:00:00.000Z"));
 
 /**
- * The property this whole file exists to protect: renaming a label must NOT
- * invalidate scores already recorded, and changing a weight MUST.
- *
- * useParticipants rejects any score whose scoringFingerprint no longer matches
- * the event descriptor. Before the semantic projection, a typo fix in a
- * display label changed that fingerprint and silently emptied the ranking
- * mid-competition.
+ * Renaming a label must not invalidate recorded scores; changing a weight must.
  */
 describe("scoringFingerprint ignores presentation, contentHash does not", () => {
   it("a category label change is cosmetic: fingerprint stable, contentHash moves", async () => {
@@ -159,8 +153,6 @@ describe("stampDraft", () => {
   it("computes the fingerprint before the content hash, so the two agree", async () => {
     const published = await buildExampleEvaluationConfig(AT);
     const stamped = await stampDraft(draftFromConfig(published), AT);
-    // contentHash covers scoringFingerprint; recomputing the fingerprint
-    // independently must land on the same value the config carries.
     expect(await computeScoringFingerprint(stamped)).toBe(
       stamped.scoringFingerprint
     );

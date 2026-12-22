@@ -12,6 +12,7 @@ import {
 } from "@/components/shadcn/popover";
 
 interface TimePickerProps {
+  /** The selected time as "HH:mm"; empty when none is. */
   value?: string;
   onChange: (time: string) => void;
 }
@@ -22,37 +23,22 @@ const MINUTES = Array.from({ length: 60 }, (_, i) =>
 );
 
 export function TimePicker({ value = "", onChange }: TimePickerProps) {
-  const [selectedTime, setSelectedTime] = React.useState<string>(value);
   const [selectedHour, selectedMinute] =
-    selectedTime.split(":").length === 2
-      ? selectedTime.split(":")
-      : ["00", "00"];
+    value.split(":").length === 2 ? value.split(":") : ["00", "00"];
 
   const hourRef = React.useRef<HTMLDivElement>(null);
   const minuteRef = React.useRef<HTMLDivElement>(null);
 
   const handleHourChange = (hour: string) => {
-    const newTime = `${hour}:${selectedMinute}`;
-    setSelectedTime(newTime);
-    onChange(newTime);
+    onChange(`${hour}:${selectedMinute}`);
   };
 
   const handleMinuteChange = (minute: string) => {
-    const newTime = `${selectedHour}:${minute}`;
-    setSelectedTime(newTime);
-    onChange(newTime);
+    onChange(`${selectedHour}:${minute}`);
   };
 
   React.useEffect(() => {
-    if (value) {
-      setSelectedTime(value);
-    }
-  }, [value]);
-
-  // Scroll to selected values when opened
-  React.useEffect(() => {
     if (hourRef.current) {
-      // const hourIndex = HOURS.indexOf(selectedHour)
       const hourElement = hourRef.current.querySelector(
         `[data-hour="${selectedHour}"]`
       );
@@ -66,7 +52,6 @@ export function TimePicker({ value = "", onChange }: TimePickerProps) {
     }
 
     if (minuteRef.current) {
-      // const minuteIndex = MINUTES.indexOf(selectedMinute)
       const minuteElement = minuteRef.current.querySelector(
         `[data-minute="${selectedMinute}"]`
       );
@@ -87,16 +72,15 @@ export function TimePicker({ value = "", onChange }: TimePickerProps) {
           variant={"outline"}
           className={cn(
             "w-full justify-start text-left font-normal",
-            !selectedTime && "text-muted-foreground"
+            !value && "text-muted-foreground"
           )}
         >
           <Clock className="mr-2 h-4 w-4" />
-          {selectedTime ? selectedTime : <span>Pick a time</span>}
+          {value ? value : <span>Pick a time</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-2" align="start">
         <div className="flex space-x-2">
-          {/* Hours */}
           <div className="flex flex-col items-center">
             <div className="text-xs font-medium mb-1 text-muted-foreground">
               Hr
@@ -109,11 +93,9 @@ export function TimePicker({ value = "", onChange }: TimePickerProps) {
                 msOverflowStyle: "none",
               }}
             >
-              {/* Shadow overlays for fading effect */}
-              <div className="absolute top-0 left-0 right-0 h-8 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none"></div>
-              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-background to-transparent z-10 pointer-events-none"></div>
+              <div className="absolute top-0 left-0 right-0 h-8 bg-linear-to-b from-background to-transparent z-10 pointer-events-none"></div>
+              <div className="absolute bottom-0 left-0 right-0 h-8 bg-linear-to-t from-background to-transparent z-10 pointer-events-none"></div>
 
-              {/* Hours list */}
               <div className="pt-6 pb-6">
                 {HOURS.map((hour) => (
                   <Button
@@ -130,12 +112,10 @@ export function TimePicker({ value = "", onChange }: TimePickerProps) {
             </div>
           </div>
 
-          {/* Divider */}
           <div className="flex flex-col items-center justify-center h-32 pt-5">
             <div className="text-lg font-semibold">:</div>
           </div>
 
-          {/* Minutes */}
           <div className="flex flex-col items-center">
             <div className="text-xs font-medium mb-1 text-muted-foreground">
               Min
@@ -148,11 +128,9 @@ export function TimePicker({ value = "", onChange }: TimePickerProps) {
                 msOverflowStyle: "none",
               }}
             >
-              {/* Shadow overlays for fading effect */}
-              <div className="absolute top-0 left-0 right-0 h-8 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none"></div>
-              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-background to-transparent z-10 pointer-events-none"></div>
+              <div className="absolute top-0 left-0 right-0 h-8 bg-linear-to-b from-background to-transparent z-10 pointer-events-none"></div>
+              <div className="absolute bottom-0 left-0 right-0 h-8 bg-linear-to-t from-background to-transparent z-10 pointer-events-none"></div>
 
-              {/* Minutes list */}
               <div className="pt-6 pb-6">
                 {MINUTES.map((minute) => (
                   <Button

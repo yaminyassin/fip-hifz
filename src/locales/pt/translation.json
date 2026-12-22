@@ -25,7 +25,12 @@
     "title": "Bem-vindo à Competição de Hifz",
     "subtitle": "Uma plataforma para gerenciar competições de memorização do Alcorão",
     "description": "Uma plataforma para gerenciar competições de memorização do Alcorão",
-    "getStarted": "Começar"
+    "getStarted": "Começar",
+    "dashboard": "Painel de gestão da competição",
+    "selectEvent": {
+      "title": "Sistema de Gestão de Competições",
+      "description": "Selecione um evento para aceder. Cada evento tem o seu próprio acesso seguro."
+    }
   },
   "jury": {
     "title": "Painel do Júri",
@@ -95,7 +100,9 @@
       "performance": "Desempenho",
       "bonus": "Bônus",
       "deduction": "Dedução",
-      "contribution": "Contribuição"
+      "contribution": "Contribuição",
+      "informational": "Info",
+      "participant_level_bonus": "Aplicado ao nível do participante"
     },
     "scoreSummary": {
       "title": "Resumo da Pontuação",
@@ -111,7 +118,8 @@
       "completed": "Concluído",
       "decrease": "Diminuir pontuação",
       "increase": "Aumentar pontuação",
-      "retryLoad": "Tentar novamente"
+      "retryLoad": "Tentar novamente",
+      "finish": "Concluir"
     },
     "selectQuestion": "Selecionar Questão",
     "currentQuestion": "Questão Atual",
@@ -148,9 +156,15 @@
       "finishBlockedDesc_other": "As questões {{questions}} não têm pontuação guardada. Avalie-as antes de concluir, caso contrário a sua avaliação fica de fora da média deste participante.",
       "finishFailedDesc": "Não foi possível concluir a avaliação. ({{reason}})",
       "finishBlockedDesc_one": "A questão {{questions}} não tem pontuação guardada. Avalie-a antes de concluir, caso contrário a sua avaliação fica de fora da média deste participante.",
-      "unknownCategory": "A categoria \"{{category}}\" não está definida nas regras de avaliação deste evento."
+      "unknownCategory": "A categoria \"{{category}}\" não está definida nas regras de avaliação deste evento.",
+      "questionWillBeVoided": "Esta questão será anulada com as marcações atuais.",
+      "rulesChangedTitle": "As regras de pontuação mudaram",
+      "rulesChangedDesc": "As marcações feitas com as regras anteriores já não contam. Avalie novamente este participante."
     },
-    "questionBreakdown": "Detalhamento por Questão"
+    "questionBreakdown": "Detalhamento por Questão",
+    "yearsOld_one": "{{count}} ano",
+    "yearsOld_other": "{{count}} anos",
+    "yearsOld_many": "{{count}} anos"
   },
   "randomizer": {
     "title": "Randomizador de Questões",
@@ -180,7 +194,11 @@
       "retryGeneration": "Sortear novamente",
       "questionsNotSaved_one": "A questão {{questions}} aparece no ecrã mas não foi guardada. Repita o sorteio antes de a recitação começar.",
       "unknownCategory": "A categoria \"{{category}}\" não está definida nas regras de avaliação deste evento."
-    }
+    },
+    "start": "Começar",
+    "generatingAll": "A sortear questões...",
+    "categoryAltText": "Categoria {{category}}",
+    "noQuestionsForCategory": "Sem questões para esta categoria"
   },
   "participants": {
     "title": "Participantes",
@@ -239,7 +257,8 @@
       "actions": "Ações",
       "juryCountLabel": "Avaliações do júri",
       "juryCountOfExpected": "{{counted}} de {{expected}}",
-      "juryCountShortTooltip": "Menos avaliações do que o esperado — este total está incompleto."
+      "juryCountShortTooltip": "Menos avaliações do que o esperado — este total está incompleto.",
+      "categoryError": "erro de configuração"
     },
     "visualizations": {
       "title": "Visualizações de Pontuação",
@@ -279,7 +298,8 @@
       "options": "Opções de Exportação",
       "enableJuryFilter": "Ativar Filtro de Júri (para comparação justa)",
       "juryFilterDescription": "Selecione quais membros do júri incluir na exportação. Apenas participantes avaliados por TODOS os júris selecionados mostrarão pontuações.",
-      "selectedJuries": "Selecionado{{plural}}: {{count}} membro{{plural}} do júri",
+      "selectedJuries_one": "Selecionado: {{count}} membro do júri",
+      "selectedJuries_other": "Selecionados: {{count}} membros do júri",
       "cancel": "Cancelar",
       "export": "Exportar Excel",
       "doneTitle": "Exportação concluída",
@@ -404,7 +424,10 @@
         "participantPhoto": "Foto do Participante",
         "photoAlt": "Pré-visualização da foto",
         "dayPlaceholder": "Selecione um dia",
-        "timePlaceholder": "Selecione a hora"
+        "timePlaceholder": "Selecione a hora",
+        "scheduledDay": "Dia Programado",
+        "removePhoto": "Remover Foto",
+        "dropPhoto": "Largue aqui a foto do participante ou clique para carregar"
       },
       "errors": {
         "nameRequired": "Nome é obrigatório",
@@ -414,7 +437,8 @@
         "invalidEmail": "Digite um endereço de email válido",
         "invalidImageType": "Carregue um arquivo de imagem válido (JPEG, PNG, GIF)",
         "imageTooLarge": "Imagem muito grande. Tamanho máximo é 2MB",
-        "imageProcessingError": "Erro ao processar a imagem. Tente novamente"
+        "imageProcessingError": "Erro ao processar a imagem. Tente novamente",
+        "categoryInvalid": "Selecione uma categoria da configuração de avaliação deste evento"
       },
       "confirmReset": "Tem a certeza de que pretende repor o estado de todos os participantes? Esta ação não pode ser desfeita.",
       "resetStatusesAria": "Repor o estado de todos os participantes",
@@ -434,6 +458,8 @@
       "updatedTitle": "Participante atualizado",
       "createdTitle": "Participante criado",
       "savedDesc": "{{name}} foi guardado.",
+      "updateFailedTitle": "Participante não atualizado",
+      "updateFailedDesc": "{{name}} não foi atualizado no servidor. ({{reason}})",
       "saveFailedTitle": "Participante não guardado",
       "saveFailedDesc": "{{name}} não foi guardado no servidor. ({{reason}})",
       "deletedTitle": "Participante eliminado",
@@ -443,7 +469,8 @@
       "resetStatusesDoneTitle": "Estados repostos",
       "resetStatusesDoneDesc": "O estado de todos os participantes foi reposto.",
       "resetStatusesFailedTitle": "Estados não repostos",
-      "resetStatusesFailedDesc": "Não foi possível repor os estados dos participantes no servidor. ({{reason}})"
+      "resetStatusesFailedDesc": "Não foi possível repor os estados dos participantes no servidor. ({{reason}})",
+      "importExcelUnavailable": "A importação do Excel ainda não está disponível. Adicione os participantes um a um, ou peça a quem configurou o evento para importar a lista."
     },
     "jury": {
       "title": "Gerenciamento de Jurados",
@@ -473,6 +500,7 @@
       "evaluationStatusUpdatedTitle": "Estado da avaliação atualizado",
       "evaluationStatusUpdatedDesc": "O estado da avaliação de {{name}} foi alterado.",
       "evaluationStatusFailedTitle": "Estado da avaliação não alterado",
+      "deleteFailedTitle": "Membro do júri não eliminado",
       "allActivatedTitle": "Todos os jurados ativados",
       "allActivatedDesc": "Todos os membros do júri estão agora ativos.",
       "allActivatedFailedTitle": "Jurados não ativados",
@@ -514,6 +542,8 @@
   "common": {
     "loading": "Carregando...",
     "error": "Erro",
+    "retry": "Tentar novamente",
+    "chunkLoadError": "Não foi possível carregar esta vista. Verifique a sua ligação e tente novamente.",
     "success": "Sucesso",
     "save": "Salvar",
     "cancel": "Cancelar",
@@ -536,13 +566,18 @@
     "markingDone": "Marcando como concluído...",
     "markDone": "Marcar como Concluído",
     "settingActive": "Definindo como ativo...",
-    "dismiss": "Dispensar"
+    "dismiss": "Dispensar",
+    "create": "Criar"
   },
   "validation": {
     "required": "Este campo é obrigatório"
   },
   "error": {
-    "general": "Ocorreu um erro. Por favor, tente novamente."
+    "general": "Ocorreu um erro. Por favor, tente novamente.",
+    "pageNotFound": "Esta página não existe",
+    "backHome": "Voltar à página inicial",
+    "refused": "o servidor recusou: as regras, ou o que está a ser alterado, podem ter mudado entretanto",
+    "noConnection": "sem ligação ao servidor"
   },
   "status": {
     "noDeductions": "Sem Deduções",
@@ -603,6 +638,36 @@
     "button": "Entrar",
     "loggingIn": "Verificando...",
     "error": "Senha inválida. Por favor, tente novamente.",
-    "noEvent": "Nenhum evento selecionado. Escolha um evento antes de introduzir o código de acesso."
+    "noEvent": "Nenhum evento selecionado. Escolha um evento antes de introduzir o código de acesso.",
+    "accessEvent": "Aceder a {{event}}",
+    "enterCodeFor": "Introduza o código de acesso de {{event}}",
+    "accessCode": "Código de Acesso do Evento",
+    "contactAdmin": "Contacte o administrador para obter acesso",
+    "back": "Voltar à Seleção de Evento"
+  },
+  "eventSelector": {
+    "title": "Seleção de Evento",
+    "description": "Escolha o evento da competição a gerir",
+    "loading": "A carregar eventos...",
+    "new": "Novo Evento",
+    "loadFailed": "Não foi possível carregar os eventos.",
+    "available": "Eventos disponíveis:",
+    "placeholder": "Selecione um evento para aceder...",
+    "hint": "Selecione um evento acima para aceder ao seu portal seguro"
+  },
+  "bigScreen": {
+    "pages": "Páginas",
+    "juz": "Juz",
+    "hafiz": "Hafiz",
+    "noPhoto": "Sem foto disponível"
+  },
+  "connection": {
+    "lost": "Sem ligação. O que está no ecrã pode estar desatualizado e as alterações só são guardadas quando a ligação voltar.",
+    "lostAudience": "A restabelecer a ligação"
+  },
+  "evaluationConfig": {
+    "noEventSelected": "Nenhum evento selecionado.",
+    "failClosedTitle": "Este evento não tem uma configuração de avaliação válida",
+    "failClosedBody": "O evento \"{{eventId}}\" não pode ser avaliado, sorteado nem exportado enquanto não tiver uma configuração de avaliação válida. Não é usada nenhuma configuração ou categoria por defeito."
   }
 }

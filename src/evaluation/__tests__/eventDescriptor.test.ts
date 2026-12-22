@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { loadEvaluationConfig, type EvaluationConfigReaders } from "../eventDescriptor";
 import { buildTrialWeightedConfig } from "./fixtures";
@@ -196,11 +196,6 @@ describe("loadEvaluationConfig: fail-closed cases (greenfield — no fallback of
     expect(result.status).toBe("failClosed");
   });
 
-  // F4: the loaded path previously verified schema/config version, hash,
-  // and fingerprint against the descriptor, but never that
-  // `config.algorithmVersion === descriptor.mode`. A config whose stamped
-  // algorithm disagrees with the event's declared evaluation mode must fail
-  // closed rather than silently score under the wrong algorithm.
   it("fails closed when the loaded config's algorithmVersion does not match the descriptor's mode", async () => {
     const config = { ...buildTrialWeightedConfig(), algorithmVersion: "legacy-lisbon-display-v1" as const };
     const contentHash = await computeConfigContentHash(config);

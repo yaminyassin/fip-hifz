@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { buildExampleEvaluationConfig } from "../exampleConfigSeed";
 import { validateEvaluationConfig } from "../configValidation";
@@ -17,16 +17,7 @@ import {
   questionWouldVoid,
 } from "../configHelpers";
 
-/**
- * End-to-end (in-process) proof that the example `demo-2026` config drives
- * every stage of scoring purely from its own data: category page ranges ->
- * random question generation, question types -> jury input defaults/merge,
- * weights/cap/void/add-subtract -> per-question scoring, and the additive
- * `overall_bonus` adjustment -> jury/participant aggregation. Complements
- * the emulator e2e coverage (e2e/juryEvaluation.spec.ts,
- * e2e/participantsRanking.spec.ts, e2e/evaluationConfigGate.spec.ts), which
- * exercises the same config through the real app + Firestore.
- */
+/** From the page draw to the final score, with nothing but the config. */
 describe("example config: full config-driven scoring pipeline", () => {
   const provisionedAt = Timestamp.fromDate(new Date("2026-01-01"));
 
@@ -58,7 +49,7 @@ describe("example config: full config-driven scoring pipeline", () => {
       (_, i) => slot.pageRange.startPage + i
     );
     for (let i = 0; i < 50; i++) {
-      const excluded = allPages.slice(0, allPages.length - 1); // exclude all but one
+      const excluded = allPages.slice(0, allPages.length - 1);
       const page = pickRandomPageFromSlot(slot, excluded);
       expect(page).toBe(allPages[allPages.length - 1]);
     }

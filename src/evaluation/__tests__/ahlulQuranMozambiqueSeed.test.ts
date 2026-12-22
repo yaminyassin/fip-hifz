@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import {
   AHLUL_QURAN_MOZAMBIQUE_CATEGORY_IDS,
@@ -64,9 +64,7 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
         .slice()
         .sort((a, b) => a.questionNumber - b.questionNumber);
 
-      // The slots tile the whole span: first starts where the first Juz
-      // starts, last ends where the last Juz ends, and each slot resumes on
-      // the page after the previous one.
+      // The slots cover the whole span without gaps or overlaps.
       expect(slots[0].pageRange.startPage, id).toBe(juzToPageMap[juzStart].start);
       expect(slots[slots.length - 1].pageRange.endPage, id).toBe(
         juzToPageMap[juzEnd].end
@@ -77,8 +75,7 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
         );
       }
 
-      // sourceJuzRange is display metadata, so what matters is that the big
-      // screen's min/max across slots reproduces the declared span.
+      // The big screen shows the lowest to the highest Juz of the slots.
       const derivedStart = Math.min(...slots.map((s) => s.sourceJuzRange!.start));
       const derivedEnd = Math.max(...slots.map((s) => s.sourceJuzRange!.end));
       expect([derivedStart, derivedEnd], id).toEqual([juzStart, juzEnd]);
@@ -95,10 +92,7 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
   });
 
   it("claims no category artwork — the bundled art is for the Lisbon scheme", async () => {
-    // src/assets/categories/A2.png reads "5 AJZA (26-30)", which is Lisbon's
-    // A2, not this event's. Rendering it would put a wrong Juz range on the
-    // big screen, so no category may carry an assetRef until art exists for
-    // this scheme.
+    // The artwork is the Lisbon event's, whose A2 covers other Juz.
     const config = await buildAhlulQuranMozambiqueConfig(AT);
     for (const [id, category] of Object.entries(config.categories)) {
       expect(category.assetRef, id).toBeUndefined();
@@ -107,10 +101,7 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
 });
 
 describe("Ahlul Qur'an Mozambique seed: the page-splitting rule", () => {
-  // The rule is only trustworthy if it reproduces the partitions already
-  // published in docs/migrations/phase-1-evaluation-model.md, which were
-  // authored by hand. These five are every published category whose span is a
-  // whole number of Juz.
+  // The published splits, made by hand, whose span is a whole number of Juz.
   it.each([
     ["A1 (Juz 1-5)", 3, 101, 2, [[3, 51], [52, 101]]],
     ["A2 (Juz 26-30)", 502, 596, 2, [[502, 548], [549, 596]]],
@@ -146,8 +137,7 @@ describe("Ahlul Qur'an Mozambique seed: scoring rubric", () => {
     expect(tajweed.inputs.map((input) => input.id)).toEqual(["minor"]);
     expect(tajweed.inputCount).toBe(1);
 
-    // Nothing anywhere else in the config may reintroduce a major mistake,
-    // including as a zero-weight leftover or an override-rule reference.
+    // Not with weight 0 or in a rule either.
     const allInputIds = [
       ...Object.values(config.questionTypes).flatMap((qt) =>
         qt.inputs.map((input) => `${qt.id}.${input.id}`)
@@ -216,8 +206,6 @@ describe("Ahlul Qur'an Mozambique seed: scoring rubric", () => {
     });
     expect(withMinors.ok && withMinors.value.score).toBe(96);
 
-    // A juror can no longer record a major mistake at all: the engine rejects
-    // the input rather than silently ignoring it.
     const withMajor = scoreQuestion(config, {
       ...perfect,
       tajweed: { minor: 0, major: 2 },

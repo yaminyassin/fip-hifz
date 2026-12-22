@@ -5,12 +5,7 @@ import {
   type EventEvaluationConfigV2,
 } from "./types";
 
-/**
- * Deterministically serializes a JSON-safe value with sorted object keys at
- * every level, so the same logical config always produces the same string
- * regardless of property insertion order (Firestore reads and hand-authored
- * fixtures may differ in insertion order).
- */
+/** The same text for the same value, whatever the order of its keys. */
 export function canonicalStringify(value: unknown): string {
   return JSON.stringify(canonicalize(value));
 }
@@ -20,13 +15,9 @@ function canonicalize(value: unknown): unknown {
     return value.map(canonicalize);
   }
   if (value !== null && typeof value === "object") {
-    // Firestore Timestamp-like objects: canonicalize by their comparable
-    // seconds/nanoseconds shape rather than relying on key order.
     const record = value as Record<string, unknown>;
     const sortedKeys = Object.keys(record).sort();
-    // Null-prototype accumulator so an own "__proto__" key (a legal config
-    // record id from JSON/Firestore) becomes a real data property instead of
-    // invoking Object.prototype's setter and vanishing from the hash.
+    // No prototype, so that a "__proto__" key is hashed like any other.
     const out = Object.create(null) as Record<string, unknown>;
     for (const key of sortedKeys) {
       out[key] = canonicalize(record[key]);
@@ -36,8 +27,7 @@ function canonicalize(value: unknown): unknown {
   return value;
 }
 
-/** The exact object hashed into `contentHash`: the nine canonical fields,
- * in canonical field order, excluding `contentHash` and `provisionedAt`. */
+/** Everything but `contentHash` and `provisionedAt`. */
 export function extractCanonicalHashInput(
   config: Pick<
     EventEvaluationConfigV2,
@@ -59,12 +49,7 @@ export async function sha256Hex(input: string): Promise<string> {
     .join("");
 }
 
-/**
- * Computes the canonical SHA-256 `contentHash` for a config, per
- * docs/migrations/phase-1-evaluation-model.md section 2 ("Configuration
- * contract"). `contentHash` itself and `provisionedAt` are excluded from the
- * hash input.
- */
+/** See docs/migrations/phase-1-evaluation-model.md, section 2. */
 export async function computeConfigContentHash(
   config: Pick<
     EventEvaluationConfigV2,
@@ -76,13 +61,8 @@ export async function computeConfigContentHash(
 }
 
 /**
- * Hashes the config's SEMANTIC PROJECTION, not the raw scoring fields: labels
- * and asset references are stripped first (see configSemantics.ts). A display
- * label is not part of what a score means, and hashing it meant that fixing a
- * typo mid-competition invalidated every score already recorded.
- *
- * `contentHash` still covers the config verbatim, so a cosmetic edit remains a
- * detectable change — it just isn't a rescoring one.
+ * Covers only what affects a score, see configSemantics.ts: with the labels in
+ * it, fixing a typo would invalidate every recorded score.
  */
 export async function computeScoringFingerprint(
   config: Pick<
@@ -93,9 +73,6 @@ export async function computeScoringFingerprint(
   return sha256Hex(canonicalStringify(semanticProjection(config)));
 }
 
-/** Recomputes the hash from a fully stamped config and compares it with the
- * stored `contentHash`. Readers must reconstruct the same hash input before
- * trusting a loaded config. */
 export async function verifyConfigContentHash(
   config: EventEvaluationConfigV2
 ): Promise<boolean> {

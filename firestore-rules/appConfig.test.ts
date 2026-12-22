@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeEach, describe, it } from "vite-plus/test";
 import { assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import {
   arrayUnion,
@@ -116,7 +116,7 @@ describe("app_config/auth_settings", () => {
     const client = await db();
     const ref = doc(client, "events", EVENT_ID, "app_config", "auth_settings");
     await assertSucceeds(setDoc(ref, { eventPassword: "porto-2027-pass" }));
-    // This is the password-takeover path the audit found in useAuth.
+    // Otherwise anyone could take over the event's login.
     await assertFails(setDoc(ref, { eventPassword: "hijacked" }));
     await assertFails(updateDoc(ref, { eventPassword: "hijacked" }));
     const { deleteDoc } = await import("firebase/firestore");

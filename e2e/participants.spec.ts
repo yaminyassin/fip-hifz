@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { seedAuthenticatedSession } from "./auth";
 
 const EVENT_ID = "demo-2026";
@@ -10,10 +10,9 @@ test.describe("/participants", () => {
   });
 
   test("renders seeded participants from Firestore", async ({ page }) => {
-    // Participants render in per-schedule-group tables, so scope name
-    // assertions to any <table> (not just the first) rather than the whole
-    // page, which also contains the ranked-list ParticipantScoreVisualizations.
-    const tables = page.locator("table");
+    // The ranking on the same page repeats the names, so look in the tables
+    // only.
+    const tables = page.getByRole("table");
     await expect(tables.first()).toBeVisible();
 
     await expect(tables.getByText("Ahmad Al-Hafiz")).toBeVisible();
@@ -23,7 +22,7 @@ test.describe("/participants", () => {
   test("entering a participant name in search reduces visible rows to the match", async ({
     page,
   }) => {
-    const tables = page.locator("table");
+    const tables = page.getByRole("table");
     await expect(tables.getByText("Ahmad Al-Hafiz")).toBeVisible();
     await expect(tables.getByText("Bilal Rahman")).toBeVisible();
 

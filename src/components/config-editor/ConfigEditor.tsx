@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/shadcn/button";
 import { useEvent } from "@/contexts/EventContext";
-import { useParticipants } from "@/hooks/useParticipants";
-import { draftFromConfig, emptyDraft } from "@/evaluation/configDraft";
+import { useParticipantsList } from "@/hooks/useParticipantsList";
+import type { Participant } from "@/models/models";
+import { draftFromConfig, emptyDraft, type ConfigDraft } from "@/evaluation/configDraft";
 import { collectConfigIds } from "@/evaluation/configIds";
+import type { EventEvaluationConfigV2 } from "@/evaluation/types";
 import {
   countEvaluationDocs,
   evaluateEditGuard,
@@ -12,11 +15,15 @@ import {
   publishRevision,
   type EditGuardVerdict,
 } from "@/services/eventProvisioning";
+import { describeError } from "@/lib/describeError";
 import { NOTIFY_KEYS, notifyError, notifySuccess } from "@/lib/notify";
+import { registerConfigEditorTranslations } from "@/locales/loadConfigEditorTranslations";
 import { useConfigEditor } from "./useConfigEditor";
 import { CategoriesSection, QuestionTypesSection, ScoringSection } from "./sections";
 import { AdjustmentsSection, OverrideRulesSection } from "./rulesSections";
 import { TextField } from "./fields";
+
+registerConfigEditorTranslations();
 
 type Step = "scoring" | "questionTypes" | "categories" | "rules" | "adjustments";
 
@@ -27,6 +34,57 @@ const STEPS: Step[] = [
   "rules",
   "adjustments",
 ];
+
+interface PublishRequest {
+  eventId: string;
+  draft: ConfigDraft;
+  published: EventEvaluationConfigV2;
+  candidate: EventEvaluationConfigV2;
+  participants: Participant[];
+  /** The operator accepted that recorded scores become invalid. */
+  acceptRescore: boolean;
+}
+
+type PublishOutcome =
+  | Exclude<EditGuardVerdict, { kind: "allow" }>
+  | { kind: "published"; config: EventEvaluationConfigV2 };
+
+/** Publishes a draft, unless the edit guard objects: then nothing is written and
+ * its verdict comes back instead. */
+async function publishDraft({
+  eventId,
+  draft,
+  published,
+  candidate,
+  participants,
+  acceptRescore,
+}: PublishRequest): Promise<PublishOutcome> {
+  if (!acceptRescore) {
+    const counts = await countEvaluationDocs(eventId);
+    const verdict = evaluateEditGuard({
+      published,
+      candidate,
+      categoriesInUse: new Set(participants.map(({ category }) => category)),
+      categoriesWithAssignments: new Set(
+        participants
+          .filter(({ assignedQuestions }) => (assignedQuestions?.length ?? 0) > 0)
+          .map(({ category }) => category)
+      ),
+      evaluationDocumentCount: counts.total,
+    });
+    if (verdict.kind !== "allow") return verdict;
+  }
+
+  const config = await publishRevision(
+    eventId,
+    draft,
+    published.contentHash,
+    undefined,
+    undefined,
+    collectConfigIds(published)
+  );
+  return { kind: "published", config };
+}
 
 /**
  * The organizer's config editor for an EXISTING event.
@@ -46,14 +104,10 @@ export function ConfigEditor() {
     evaluationConfig,
     evaluationConfigStatus,
     evaluationConfigError,
-    reloadEvaluationConfig,
   } = useEvent();
-  const { data: participants } = useParticipants();
+  const { data: participants } = useParticipantsList();
 
   const [step, setStep] = useState<Step>("scoring");
-  const [isPublishing, setIsPublishing] = useState(false);
-  const [guard, setGuard] = useState<EditGuardVerdict | null>(null);
-  const [publishedHash, setPublishedHash] = useState<string | null>(null);
 
   const editor = useConfigEditor(
     evaluationConfig ? draftFromConfig(evaluationConfig) : undefined,
@@ -61,29 +115,75 @@ export function ConfigEditor() {
   );
   const { draft, dispatch, stamped, errors, isDeriving, isDirty, reset } = editor;
 
-  // Adopt the published config once it arrives (it loads asynchronously).
-  useEffect(() => {
-    if (!evaluationConfig) return;
-    if (publishedHash === evaluationConfig.contentHash) return;
-    setPublishedHash(evaluationConfig.contentHash);
-    reset(draftFromConfig(evaluationConfig));
-  }, [evaluationConfig, publishedHash, reset]);
+  // The published config the draft was started from. Publishing replaces that
+  // one only (see publishRevision), so it must never quietly become a newer one.
+  const [base, setBase] = useState(evaluationConfig);
+  const startFrom = (config: EventEvaluationConfigV2) => {
+    setBase(config);
+    reset(draftFromConfig(config));
+  };
 
-  const categoriesInUse = useMemo(() => {
-    const set = new Set<string>();
-    for (const participant of participants ?? []) set.add(participant.category);
-    return set;
-  }, [participants]);
+  // Follow what is published, unless that would throw away edits.
+  const [seenConfig, setSeenConfig] = useState(evaluationConfig);
+  if (evaluationConfig !== seenConfig) {
+    setSeenConfig(evaluationConfig);
+    const isNew = evaluationConfig?.contentHash !== base?.contentHash;
+    if (evaluationConfig && isNew && (!base || !isDirty)) startFrom(evaluationConfig);
+  }
 
-  const categoriesWithAssignments = useMemo(() => {
-    const set = new Set<string>();
-    for (const participant of participants ?? []) {
-      if ((participant.assignedQuestions?.length ?? 0) > 0) {
-        set.add(participant.category);
+  const publish = useMutation({
+    mutationFn: publishDraft,
+    retry: false,
+    onSuccess: (outcome) => {
+      if (outcome.kind === "none") {
+        notifySuccess({
+          key: NOTIFY_KEYS.configPublish,
+          title: t("configEditor.publish.noChanges"),
+        });
+      } else if (outcome.kind === "block") {
+        notifyError({
+          key: NOTIFY_KEYS.configPublish,
+          title: t("configEditor.publish.blocked"),
+          description: outcome.reason,
+        });
+      } else if (outcome.kind === "published") {
+        startFrom(outcome.config);
+        notifySuccess({
+          key: NOTIFY_KEYS.configPublish,
+          title: t("configEditor.publish.success"),
+          description: t("configEditor.publish.successDetail", {
+            version: outcome.config.configVersion,
+          }),
+        });
       }
-    }
-    return set;
-  }, [participants]);
+    },
+    onError: (error) => {
+      notifyError({
+        key: NOTIFY_KEYS.configPublish,
+        title: t("configEditor.publish.failed"),
+        description: describeError(error, t),
+      });
+    },
+  });
+  // Why the last attempt was not published, if the guard objected.
+  const guard = publish.data;
+
+  const freeze = useMutation({
+    mutationFn: (eventId: string) => lockConfig(eventId),
+    onSuccess: () => {
+      notifySuccess({
+        key: NOTIFY_KEYS.configPublish,
+        title: t("configEditor.freeze.done"),
+      });
+    },
+    onError: (error) => {
+      notifyError({
+        key: NOTIFY_KEYS.configPublish,
+        title: t("configEditor.freeze.failed"),
+        description: describeError(error, t),
+      });
+    },
+  });
 
   if (!currentEvent) {
     return (
@@ -93,104 +193,27 @@ export function ConfigEditor() {
     );
   }
 
-  // A frozen event is not reflected in the loaded config (configLocked lives
-  // on the event document, which the config loader does not surface), so the
-  // freeze is enforced where it is authoritative: publishRevision reads it in
-  // its transaction and firestore.rules rejects the write outright. The
-  // operator sees the refusal as a publish error rather than a disabled
-  // button, which is honest — the button being enabled is not a promise.
+  // A frozen event is refused by publishRevision and firestore.rules, not by
+  // the button: `configLocked` is on the event document, which the loaded
+  // config does not include.
 
-  async function runGuard(): Promise<EditGuardVerdict | null> {
-    if (!stamped || !evaluationConfig || !currentEvent) return null;
-    const counts = await countEvaluationDocs(currentEvent);
-    return evaluateEditGuard({
-      published: evaluationConfig,
+  const handlePublish = (acceptRescore: boolean) => {
+    if (!stamped || !base || !participants) return;
+    publish.mutate({
+      eventId: currentEvent,
+      draft,
+      published: base,
       candidate: stamped,
-      categoriesInUse,
-      categoriesWithAssignments,
-      evaluationDocumentCount: counts.total,
+      participants,
+      acceptRescore,
     });
-  }
+  };
 
-  async function handlePublishClick() {
-    const verdict = await runGuard();
-    if (!verdict) return;
-    if (verdict.kind === "none") {
-      notifySuccess({
-        key: NOTIFY_KEYS.configPublish,
-        title: t("configEditor.publish.noChanges"),
-      });
-      return;
-    }
-    if (verdict.kind === "block") {
-      setGuard(verdict);
-      notifyError({
-        key: NOTIFY_KEYS.configPublish,
-        title: t("configEditor.publish.blocked"),
-        description: verdict.reason,
-      });
-      return;
-    }
-    if (verdict.kind === "requireRescore") {
-      // Never publish a score-invalidating change without an explicit,
-      // informed confirmation naming how many documents are affected.
-      setGuard(verdict);
-      return;
-    }
-    await doPublish();
-  }
-
-  async function doPublish() {
-    if (!currentEvent || !evaluationConfig) return;
-    setIsPublishing(true);
-    try {
-      const config = await publishRevision(
-        currentEvent,
-        draft,
-        evaluationConfig.contentHash,
-        undefined,
-        undefined,
-        collectConfigIds(evaluationConfig)
-      );
-      setGuard(null);
-      setPublishedHash(config.contentHash);
-      reset(draftFromConfig(config));
-      reloadEvaluationConfig();
-      notifySuccess({
-        key: NOTIFY_KEYS.configPublish,
-        title: t("configEditor.publish.success"),
-        description: t("configEditor.publish.successDetail", {
-          version: config.configVersion,
-        }),
-      });
-    } catch (error) {
-      notifyError({
-        key: NOTIFY_KEYS.configPublish,
-        title: t("configEditor.publish.failed"),
-        description: error instanceof Error ? error.message : String(error),
-      });
-    } finally {
-      setIsPublishing(false);
-    }
-  }
-
-  async function handleFreeze() {
-    if (!currentEvent) return;
-    try {
-      await lockConfig(currentEvent);
-      notifySuccess({
-        key: NOTIFY_KEYS.configPublish,
-        title: t("configEditor.freeze.done"),
-      });
-      reloadEvaluationConfig();
-    } catch (error) {
-      notifyError({
-        key: NOTIFY_KEYS.configPublish,
-        title: t("configEditor.freeze.failed"),
-        description: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
+  const isOutdated =
+    isDirty &&
+    !publish.isPending &&
+    evaluationConfig !== null &&
+    evaluationConfig.contentHash !== base?.contentHash;
 
   return (
     <div className="flex flex-col gap-4" data-testid="config-editor">
@@ -218,13 +241,11 @@ export function ConfigEditor() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!isDirty || isPublishing}
+            disabled={!isDirty || publish.isPending}
             onClick={() =>
-              reset(
-                evaluationConfig
-                  ? draftFromConfig(evaluationConfig)
-                  : emptyDraft(draft.configVersion)
-              )
+              evaluationConfig
+                ? startFrom(evaluationConfig)
+                : reset(emptyDraft(draft.configVersion))
             }
           >
             {t("configEditor.discard")}
@@ -232,15 +253,26 @@ export function ConfigEditor() {
           <Button
             size="sm"
             data-testid="config-save"
-            disabled={!editor.canPublish || !isDirty || isPublishing}
-            onClick={() => void handlePublishClick()}
+            // The guard needs to know which categories are in use.
+            disabled={!editor.canPublish || !isDirty || !participants || publish.isPending}
+            onClick={() => handlePublish(false)}
           >
-            {isPublishing
+            {publish.isPending
               ? t("configEditor.publishing")
               : t("configEditor.publish.action")}
           </Button>
         </div>
       </header>
+
+      {isOutdated ? (
+        <div
+          role="alert"
+          className="rounded-md border border-amber-500 bg-amber-50 p-3 text-sm dark:bg-amber-950"
+          data-testid="config-outdated"
+        >
+          {t("configEditor.outdated")}
+        </div>
+      ) : null}
 
       {!editor.secureContext ? (
         <div className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm">
@@ -286,7 +318,7 @@ export function ConfigEditor() {
         </p>
       )}
 
-      {guard && guard.kind === "requireRescore" ? (
+      {guard?.kind === "requireRescore" ? (
         <div
           className="rounded-md border border-amber-500 bg-amber-50 p-3 dark:bg-amber-950"
           data-testid="config-rescore-confirm"
@@ -298,18 +330,18 @@ export function ConfigEditor() {
               size="sm"
               variant="destructive"
               data-testid="config-rescore-accept"
-              onClick={() => void doPublish()}
+              onClick={() => handlePublish(true)}
             >
               {t("configEditor.rescore.accept")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setGuard(null)}>
+            <Button size="sm" variant="outline" onClick={() => publish.reset()}>
               {t("configEditor.rescore.cancel")}
             </Button>
           </div>
         </div>
       ) : null}
 
-      {guard && guard.kind === "block" ? (
+      {guard?.kind === "block" ? (
         <div
           className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm"
           data-testid="config-blocked"
@@ -351,7 +383,10 @@ export function ConfigEditor() {
           size="sm"
           variant="outline"
           data-testid="config-freeze"
-          onClick={() => void handleFreeze()}
+          disabled={freeze.isPending}
+          onClick={() => {
+            if (window.confirm(t("configEditor.freeze.confirm"))) freeze.mutate(currentEvent);
+          }}
         >
           {t("configEditor.freeze.action")}
         </Button>

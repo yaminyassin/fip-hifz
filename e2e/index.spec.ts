@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { seedAuthenticatedSession } from "./auth";
 
 const EVENT_ID = "demo-2026";
@@ -11,8 +11,6 @@ test.describe("/", () => {
 
     await page.goto(`/?event=${EVENT_ID}`);
 
-    // Authenticated boot path renders the bento navigation menu instead of
-    // the event-selection card.
     const participantsTile = page.getByText("Participants", { exact: true });
     await expect(participantsTile).toBeVisible();
 

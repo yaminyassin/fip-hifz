@@ -1,6 +1,5 @@
 import { useQuranPage } from "@/hooks/useQuranPage";
-import { useRef, useEffect, useState } from "react";
-import { Label } from "../shadcn/label";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 
@@ -15,32 +14,13 @@ export function QuranViewer({
   questionNumber,
   hasAssignedQuestions = true,
 }: QuranViewerProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
 
-  // Static URL for the page image (no async fetch).
   const { url } = useQuranPage(pageNumber);
-  const [hasError, setHasError] = useState(false);
+  // The image that failed to load; another page starts afresh.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const hasError = failedUrl !== null && failedUrl === url;
 
-  // Reset the image error whenever the page (URL) changes.
-  useEffect(() => {
-    setHasError(false);
-  }, [url]);
-
-  // Effect to handle initial size and window resize
-  useEffect(() => {
-    const handleContainerResize = () => {
-      if (containerRef.current) {
-        containerRef.current.style.height = `${containerRef.current.parentElement?.clientHeight || 0}px`;
-      }
-    };
-
-    handleContainerResize();
-    window.addEventListener("resize", handleContainerResize);
-    return () => window.removeEventListener("resize", handleContainerResize);
-  }, []);
-
-  // Show loading if no active question (pageNumber) is provided or zero
   if (!pageNumber) {
     return (
       <div className="flex items-center justify-center h-full w-full">
@@ -52,27 +32,20 @@ export function QuranViewer({
     );
   }
 
-  // Wrapper with fixed height to prevent layout shifts
-  const contentWrapper = (
-    <div
-      ref={containerRef}
-      className="flex flex-col items-center bg-slate-300 border-2 border-slate-800 p-1 w-full h-full"
-    >
-      <Label className="pb-2">
-        {pageNumber !== undefined // Only display if we have a page number
+  return (
+    <div className="flex flex-col items-center bg-slate-300 border-2 border-slate-800 p-1 w-full h-full">
+      <span className="pb-2 text-sm font-medium leading-none">
+        {pageNumber !== undefined
           ? !hasAssignedQuestions
-            ? // Show both Page X and Waiting...
-              `${t("randomizer.questionLabel", { number: pageNumber })} | ${t("jury.waitingForQuestions")}`
+            ? `${t("randomizer.questionLabel", { number: pageNumber })} | ${t("jury.waitingForQuestions")}`
             : questionNumber
-              ? // Show Question X - Page Y
-                t("randomizer.questionLabelWithPage", {
+              ? t("randomizer.questionLabelWithPage", {
                   question: questionNumber,
                   page: pageNumber,
                 })
-              : // Show Page Y (fallback if assigned but no question number)
-                t("randomizer.questionLabel", { number: pageNumber })
+              : t("randomizer.questionLabel", { number: pageNumber })
           : ""}
-      </Label>
+      </span>
 
       {(!url || hasError) && hasAssignedQuestions && (
         <div className="flex items-center justify-center h-full w-full">
@@ -84,7 +57,7 @@ export function QuranViewer({
         <div className="border-2 border-slate-800 flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
           <img
             src={url}
-            onError={() => setHasError(true)}
+            onError={() => setFailedUrl(url)}
             alt={t("randomizer.questionLabel", { number: pageNumber })}
             className="h-full w-full object-contain"
           />
@@ -92,6 +65,4 @@ export function QuranViewer({
       )}
     </div>
   );
-
-  return contentWrapper;
 }

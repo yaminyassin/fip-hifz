@@ -1,8 +1,3 @@
-// Country and flag mapping utility
-// Uses country names with flag emoji for efficient storage
-// No need to store base64 flag data for each participant
-
-// Available countries with their corresponding flag emoji
 export const AVAILABLE_COUNTRIES = [
     { name: "Albania", flag: "🇦🇱" },
     { name: "Algeria", flag: "🇩🇿" },
@@ -85,17 +80,11 @@ export type Country = {
     flag: string;
 };
 
-/**
- * Get flag emoji for a country name
- * @param countryName - The country name to find flag for
- * @returns Flag emoji or null if not found
- */
 export const getFlagForCountry = (countryName: string): string | null => {
     if (!countryName) return null;
 
     const normalizedCountryName = countryName.trim().toLowerCase();
 
-    // First try exact match
     const exactMatch = AVAILABLE_COUNTRIES.find(
         country => country.name.toLowerCase() === normalizedCountryName
     );
@@ -104,7 +93,6 @@ export const getFlagForCountry = (countryName: string): string | null => {
         return exactMatch.flag;
     }
 
-    // Try partial matches for common variations
     const partialMatch = AVAILABLE_COUNTRIES.find(country => {
         const countryLower = country.name.toLowerCase();
         return countryLower.includes(normalizedCountryName) ||
@@ -118,28 +106,14 @@ export const getFlagForCountry = (countryName: string): string | null => {
     return null;
 };
 
-/**
- * Check if a country has a flag available in the system
- * @param countryName - The country name to check
- * @returns True if flag exists, false otherwise
- */
 export const hasFlag = (countryName: string): boolean => {
     return getFlagForCountry(countryName) !== null;
 };
 
-/**
- * Get all available countries sorted alphabetically
- * @returns Array of country objects sorted by name
- */
 export const getAvailableCountries = (): Country[] => {
     return [...AVAILABLE_COUNTRIES].sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/**
- * Normalize country name to match flag filename format
- * @param countryName - The country name to normalize
- * @returns Normalized country name
- */
 export const normalizeCountryName = (countryName: string): string => {
     if (!countryName) return "";
     return countryName.trim().toLowerCase().replace(/\s+/g, "-");

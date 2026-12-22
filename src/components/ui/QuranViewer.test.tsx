@@ -1,10 +1,8 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vite-plus/test";
 import { render, cleanup, fireEvent } from "@testing-library/react";
 import { QuranViewer } from "./QuranViewer";
 import { buildQuranPageUrl } from "@/hooks/useQuranPage";
 
-// QuranViewer only needs a `t` that returns keys; avoid pulling in the real
-// i18n init.
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));

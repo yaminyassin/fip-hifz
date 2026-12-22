@@ -1,4 +1,4 @@
-import { firestore } from "@/main";
+import { firestore } from "@/lib/firebase";
 import { Participant } from "@/models/models";
 import { collection, query, where, getDocs } from "firebase/firestore";
 

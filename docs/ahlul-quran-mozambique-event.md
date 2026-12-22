@@ -71,7 +71,7 @@ repository is public. `scripts/data/ahlul-quran-mozambique-participants.ts` is
 therefore **gitignored** and loaded from disk at run time;
 `ahlul-quran-mozambique-participants.example.ts` is the committed template.
 `scripts/data/rosterTypes.ts` builds its import specifier from a computed URL
-on purpose — a literal specifier would put the gitignored file in `tsc`'s
+on purpose — a literal specifier would put the gitignored file in the type checker's
 graph and break the build on a fresh clone.
 
 `province` is never written to Firestore: `Participant` has no province field

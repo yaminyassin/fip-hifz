@@ -1,8 +1,8 @@
-// src/components/ui/Login.tsx
-
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { formatEventName } from "@/lib/formatEventName";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import {
   Card,
@@ -17,63 +17,54 @@ import { Label } from "@/components/shadcn/label";
 
 export function Login() {
   const { t } = useTranslation();
-  const auth = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
-  const search = useSearch({ from: "/login" });
+  const { event: eventId } = useSearch({ from: "/login" });
 
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
 
-  // Get event from URL parameters
-  const eventId = (search as { event?: string }).event;
+  const loginMutation = useMutation({
+    mutationFn: async (event: string) => {
+      await login(event, password);
+      return event;
+    },
+    // A wrong access code does not become right by trying it again.
+    retry: false,
+    onSuccess: (event) => void navigate({ to: "/", search: { event } }),
+    // For the console only: Firestore's message would mean nothing on screen.
+    onError: (error) => console.error("Event login failed:", error),
+  });
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-
-    if (!eventId) {
-      setError(t("login.noEvent"));
-      return;
-    }
-
-    setError(null);
-    setIsLoading(true);
-
-    try {
-      await auth.login(eventId, password);
-      // Redirect to main page with event context
-      navigate({ to: `/?event=${eventId}` });
-    } catch (err) {
-      // The raw message here is a Firestore/auth internal ("Missing or
-      // insufficient permissions", a document path, ...). It tells the person
-      // at the login screen nothing and leaks the backend shape, so it goes to
-      // the console and the user gets the generic failure.
-      console.error("Event login failed:", err);
-      setError(t("login.error"));
-    } finally {
-      setIsLoading(false);
-    }
+    if (eventId) loginMutation.mutate(eventId);
   };
 
+  const error = !eventId
+    ? t("login.noEvent")
+    : loginMutation.isError
+      ? t("login.error")
+      : null;
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-background to-muted p-4">
-      <Card className="w-full max-w-md p-6 space-y-6 bg-card/80 backdrop-blur-sm">
-        <CardHeader className="p-0 mb-4 text-center">
+    <div className="min-h-screen flex items-center justify-center bg-linear-to-b from-background to-muted p-4">
+      <Card className="w-full max-w-md p-6 space-y-6 bg-card/80 backdrop-blur-xs">
+        <CardHeader className="p-0 text-center">
           <CardTitle className="text-2xl font-bold">
             {eventId
-              ? `Access ${eventId.replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())}`
+              ? t("login.accessEvent", { event: formatEventName(eventId) })
               : t("login.title")}
           </CardTitle>
           <CardDescription>
             {eventId
-              ? `Enter the access code for ${eventId}`
+              ? t("login.enterCodeFor", { event: eventId })
               : t("login.subtitle")}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="password">Event Access Code</Label>
+            <div className="*:not-first:mt-2">
+              <Label htmlFor="password">{t("login.accessCode")}</Label>
               <Input
                 id="password"
                 type="password"
@@ -83,7 +74,7 @@ export function Login() {
                 required
               />
               <p className="text-xs text-gray-400 text-center">
-                Contact admin for authentication
+                {t("login.contactAdmin")}
               </p>
             </div>
             {error && (
@@ -92,17 +83,12 @@ export function Login() {
             <Button
               type="submit"
               className="w-full"
-              disabled={isLoading || !eventId}
+              disabled={loginMutation.isPending || !eventId}
             >
-              {isLoading ? "Authenticating..." : `Access ${eventId || "Event"}`}
+              {loginMutation.isPending ? t("login.loggingIn") : t("login.button")}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => navigate({ to: "/" })}
-            >
-              ← Back to Event Selection
+            <Button asChild variant="outline" className="w-full">
+              <Link to="/">← {t("login.back")}</Link>
             </Button>
           </form>
         </CardContent>

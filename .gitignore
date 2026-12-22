@@ -83,3 +83,4 @@ scripts/data/*-participants.ts
 docs/*.local.md
 SEMIFINALISTAS.docx
 EVENT.md
+.vitest/

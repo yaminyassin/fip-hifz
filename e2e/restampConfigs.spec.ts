@@ -1,21 +1,21 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { canonicalStringify, sha256Hex } from "../src/evaluation/configHash";
+import { evaluationScoreDocId, juryEvaluationInputsDocId } from "../src/evaluation/documentIds";
 import { loadEvaluationConfig } from "../src/evaluation/eventDescriptor";
 import { SCORING_FINGERPRINT_FIELDS } from "../src/evaluation/types";
 import type { EventEvaluationConfigV2 } from "../src/evaluation/types";
 import { getEmulatorFirestore } from "./firestoreTestClient";
+import { EMULATOR_HOST, PROJECT_ID } from "./worker";
 
 const EVENT_ID = "demo-2026";
-const PROJECT_ID = "demo-fip-hifz";
 const REPOSITORY_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * The pre-change fingerprint: the raw scoring fields, with no semantic
- * projection. Reproduced here verbatim so the test can manufacture a genuinely
- * old-stamped event rather than a hand-waved one.
+ * The fingerprint as it was before labels and assets were left out of it: the
+ * raw scoring fields.
  */
 async function legacyScoringFingerprint(
   config: EventEvaluationConfigV2
@@ -34,7 +34,7 @@ interface CliResult {
 
 async function runRestampCli(apply: boolean): Promise<CliResult> {
   const args = [
-    "tsx",
+    "vpx",
     "scripts/restamp-configs.mts",
     "--event",
     EVENT_ID,
@@ -47,8 +47,7 @@ async function runRestampCli(apply: boolean): Promise<CliResult> {
       cwd: REPOSITORY_ROOT,
       env: {
         ...process.env,
-        FIRESTORE_EMULATOR_HOST:
-          process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080",
+        FIRESTORE_EMULATOR_HOST: EMULATOR_HOST,
       },
     });
     let stdout = "";
@@ -86,7 +85,6 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
   const firestore = getEmulatorFirestore();
   const original = await readConfig();
 
-  // ---- manufacture a genuinely pre-change event -------------------------
   const legacyFingerprint = await legacyScoringFingerprint(original);
   expect(
     legacyFingerprint,
@@ -121,13 +119,12 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
     "evaluation.scoringFingerprint": legacyFingerprint,
   });
 
-  // The seeded score documents must carry the old fingerprint too, exactly as
-  // they would have on a real pre-change deployment.
+  // As on a real deployment, the scores carry the old fingerprint too.
   const scoreIds = [
-    "participant-done_jury-one_1",
-    "participant-done_jury-one_2",
-    "participant-ranking-done_jury-one_1",
-    "participant-ranking-done_jury-one_2",
+    await evaluationScoreDocId("participant-done", "jury-one", 1),
+    await evaluationScoreDocId("participant-done", "jury-one", 2),
+    await evaluationScoreDocId("participant-ranking-done", "jury-one", 1),
+    await evaluationScoreDocId("participant-ranking-done", "jury-one", 2),
   ];
   for (const id of scoreIds) {
     await updateDoc(
@@ -141,19 +138,17 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
       "events",
       EVENT_ID,
       "juryEvaluationInputs",
-      "participant-ranking-done_jury-one"
+      await juryEvaluationInputsDocId("participant-ranking-done", "jury-one")
     ),
     { scoringFingerprint: legacyFingerprint }
   );
 
-  // ---- it is now genuinely broken --------------------------------------
   const broken = await loadThroughRealLoader();
   expect(
     broken.status,
     "an event stamped under the old algorithm must fail closed"
   ).toBe("failClosed");
 
-  // ---- dry run reports, writes nothing ---------------------------------
   const dryRun = await runRestampCli(false);
   expect(dryRun.exitCode).toBe(0);
   expect(dryRun.stdout).toContain("NEEDS RE-STAMP");
@@ -167,7 +162,6 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
     "a dry run must not write"
   ).toBe(legacyFingerprint);
 
-  // ---- apply ------------------------------------------------------------
   const applied = await runRestampCli(true);
   expect(applied.exitCode).toBe(0);
   expect(applied.stdout).toContain("re-stamped and verified");
@@ -175,15 +169,13 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
   const repaired = await readConfig();
   expect(repaired.scoringFingerprint).toBe(original.scoringFingerprint);
   expect(repaired.contentHash).toBe(original.contentHash);
-  // provisionedAt is excluded from the hashes; rewriting it would destroy real
-  // provenance, so the script must leave it alone.
+  // When the event was provisioned must not change.
   expect(repaired.provisionedAt).toEqual(original.provisionedAt);
 
   const loaded = await loadThroughRealLoader();
   expect(loaded.status).toBe("ready");
 
-  // Scores must have moved with the config, or the ranking would silently
-  // empty out — which is the whole failure this script exists to prevent.
+  // With the old fingerprint the scores would drop out of the ranking.
   for (const id of scoreIds) {
     const snapshot = await getDoc(
       doc(firestore, "events", EVENT_ID, "evaluationScores", id)
@@ -191,7 +183,6 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
     expect(snapshot.data()?.scoringFingerprint).toBe(original.scoringFingerprint);
   }
 
-  // ---- idempotent -------------------------------------------------------
   const second = await runRestampCli(false);
   expect(second.stdout).toContain("already stamped under the current algorithm");
   expect(second.stdout).toContain("Nothing to do.");
@@ -202,20 +193,15 @@ test("restamp-configs only touches documents carrying the config's own previous 
   const original = await readConfig();
   const legacyFingerprint = await legacyScoringFingerprint(original);
 
-  // The previous test left the event fully re-stamped, so its score documents
-  // already carry the CURRENT fingerprint. Now roll only the CONFIG back to
-  // the old algorithm. The scores are therefore stamped with something that is
-  // neither the config's stored fingerprint nor anything the script is
-  // migrating from — the same shape a score from an unrelated revision has.
-  //
-  // Re-stamping those would resurrect scores the engine may never have
-  // computed under these rules, so the guard must leave them untouched.
+  // Only the config goes back to the old fingerprint. Its scores then carry one
+  // that the script is not migrating from, like the scores of an unrelated
+  // revision, and must be left alone.
   await updateDoc(doc(firestore, "events", EVENT_ID, "app_config", "evaluation"), {
     scoringFingerprint: legacyFingerprint,
   });
 
   const before = await getDoc(
-    doc(firestore, "events", EVENT_ID, "evaluationScores", "participant-done_jury-one_1")
+    doc(firestore, "events", EVENT_ID, "evaluationScores", await evaluationScoreDocId("participant-done", "jury-one", 1))
   );
   expect(before.data()?.scoringFingerprint).toBe(original.scoringFingerprint);
 
@@ -226,9 +212,6 @@ test("restamp-configs only touches documents carrying the config's own previous 
     dryRun.stdout,
     "no document carries the config's stored fingerprint, so none should migrate"
   ).toContain("score documents to migrate: 0");
-  // Not an exact count: earlier specs in the suite add score documents to this
-  // shared event, so the total is order-dependent. What matters is that some
-  // exist and none of them are being migrated.
   const leftAlone = Number(
     /left alone \(stale from a real revision\): (\d+)/.exec(dryRun.stdout)?.[1] ?? "0"
   );
@@ -237,7 +220,7 @@ test("restamp-configs only touches documents carrying the config's own previous 
   await runRestampCli(true);
 
   const after = await getDoc(
-    doc(firestore, "events", EVENT_ID, "evaluationScores", "participant-done_jury-one_1")
+    doc(firestore, "events", EVENT_ID, "evaluationScores", await evaluationScoreDocId("participant-done", "jury-one", 1))
   );
   expect(after.data()?.scoringFingerprint).toBe(original.scoringFingerprint);
 });

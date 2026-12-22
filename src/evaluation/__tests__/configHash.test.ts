@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import {
   canonicalStringify,
@@ -25,7 +25,6 @@ describe("config content hash", () => {
     const configA = await buildExampleEvaluationConfig(Timestamp.fromDate(new Date("2026-01-01")));
     const configB = await buildExampleEvaluationConfig(Timestamp.fromDate(new Date("2030-06-15")));
 
-    // Different provisionedAt, same everything else -> same contentHash.
     expect(configA.contentHash).toBe(configB.contentHash);
 
     const recomputedA = await computeConfigContentHash(configA);

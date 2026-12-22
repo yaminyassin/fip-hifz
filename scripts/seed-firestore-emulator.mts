@@ -1,23 +1,15 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env vpx
 /**
- * Idempotent seed script for the Firestore emulator (greenfield per-event
- * evaluation model — docs/migrations/phase-1-greenfield.md).
+ * Fixtures for the Firestore emulator:
+ *   - `demo-2026`: a complete event with participants in every category, and marks
+ *     for the ones that are done.
+ *   - `unconfigured-event`: an event without a config, which the app has to refuse.
  *
- * Seeds:
- *  - `demo-2026`: a fully provisioned `jury-first-v2` event (via
- *    `buildExampleEvaluationConfig`), with participants across every
- *    example category and V2 evaluation scores/adjustments for the
- *    "completed ranking" fixtures — used by the Playwright e2e suite.
- *  - `unconfigured-event`: an event document with NO evaluation descriptor
- *    at all, so the app's fail-closed gate can be exercised end to end in
- *    the actual UI (not just the loader function in isolation).
- *
- * Safe to re-run: it clears the emulator database first, then writes
- * fixed-ID documents. Refuses to run against anything that isn't clearly
- * the emulator:
- *  - requires FIRESTORE_EMULATOR_HOST to be set
- *  - requires the project ID to start with "demo-"
+ * It clears the database first, so it refuses to run without
+ * FIRESTORE_EMULATOR_HOST or with a project id that does not start with
+ * "demo-".
  */
+import { pathToFileURL } from "node:url";
 import { initializeApp } from "firebase/app";
 import {
   getFirestore,
@@ -26,46 +18,16 @@ import {
   setDoc,
   Timestamp,
   type Firestore,
+  terminate,
 } from "firebase/firestore";
 import { buildExampleEvaluationConfig } from "../src/evaluation/exampleConfigSeed";
 import { validateEvaluationConfig } from "../src/evaluation/configValidation";
 import { computeAssignmentHash } from "../src/evaluation/configHelpers";
+import { evaluationScoreDocId, juryEvaluationInputsDocId } from "../src/evaluation/documentIds";
 import type { QuestionValueMap, AdjustmentValueMap } from "../src/evaluation/scoringEngine";
-
-const EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST;
-const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID ?? "demo-fip-hifz";
-
-if (!EMULATOR_HOST) {
-  console.error(
-    "Refusing to seed: FIRESTORE_EMULATOR_HOST is not set. " +
-      "This script must only run against the Firestore emulator."
-  );
-  process.exit(1);
-}
-
-if (!PROJECT_ID.startsWith("demo-")) {
-  console.error(
-    `Refusing to seed: project ID "${PROJECT_ID}" does not start with "demo-". ` +
-      "This script must only run against a demo (emulator-only) project."
-  );
-  process.exit(1);
-}
-
-const [emulatorHost, emulatorPortRaw] = EMULATOR_HOST.split(":");
-const emulatorPort = Number(emulatorPortRaw ?? "8080");
 
 const EVENT_ID = "demo-2026";
 const FIXED_TIMESTAMP = Timestamp.fromDate(new Date("2026-01-01T00:00:00.000Z"));
-
-async function clearEmulatorDatabase(): Promise<void> {
-  const url = `http://${EMULATOR_HOST}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
-  const response = await fetch(url, { method: "DELETE" });
-  if (!response.ok) {
-    throw new Error(
-      `Failed to clear emulator database: ${response.status} ${response.statusText}`
-    );
-  }
-}
 
 async function buildFixtureWrites(
   firestore: Firestore
@@ -74,7 +36,6 @@ async function buildFixtureWrites(
 
   const writes: Array<[ReturnType<typeof doc>, Record<string, unknown>]> = [];
 
-  // ---- Config: build, validate (fail-closed provisioning), stamp ----
   const config = await buildExampleEvaluationConfig(FIXED_TIMESTAMP);
   const validation = validateEvaluationConfig(config);
   if (!validation.ok) {
@@ -85,7 +46,6 @@ async function buildFixtureWrites(
 
   const configPath = `events/${EVENT_ID}/app_config/evaluation`;
 
-  // events/demo-2026 — the descriptor, pointing at the config doc below.
   writes.push([
     doc(firestore, "events", EVENT_ID),
     {
@@ -107,12 +67,13 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // events/demo-2026/app_config/evaluation — the config document itself.
   writes.push([eventPath("app_config", "evaluation"), { ...config }]);
+  writes.push([
+    eventPath("app_config", "auth_settings"),
+    { eventPassword: "demo", createdAt: FIXED_TIMESTAMP },
+  ]);
 
-  // A second event with NO evaluation descriptor at all — exercises the
-  // "an event with no valid config fails closed, visibly, in the UI" gate
-  // (design doc §2, "Gating"). Never triggers any fallback; there is none.
+  // No evaluation descriptor: the app has to refuse this one visibly.
   writes.push([
     doc(firestore, "events", "unconfigured-event"),
     {
@@ -124,7 +85,6 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // events/demo-2026/app_config/previous_questions
   writes.push([
     eventPath("app_config", "previous_questions"),
     {
@@ -134,7 +94,6 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // ---- Participants (one per example category, plus a ranking fixture) ----
   const baseParticipant = {
     country: "Demoland",
     flag: "🏳️",
@@ -161,7 +120,6 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // participant-inactive: CAT_B, inactive, no scores.
   writes.push([
     eventPath("participants", "participant-inactive"),
     {
@@ -228,7 +186,7 @@ async function buildFixtureWrites(
   );
 
   writes.push([
-    eventPath("evaluationScores", "participant-ranking-done_jury-one_1"),
+    eventPath("evaluationScores", await evaluationScoreDocId("participant-ranking-done", "jury-one", 1)),
     {
       schemaVersion: 2,
       participantId: "participant-ranking-done",
@@ -248,7 +206,7 @@ async function buildFixtureWrites(
   ]);
 
   writes.push([
-    eventPath("evaluationScores", "participant-ranking-done_jury-one_2"),
+    eventPath("evaluationScores", await evaluationScoreDocId("participant-ranking-done", "jury-one", 2)),
     {
       schemaVersion: 2,
       participantId: "participant-ranking-done",
@@ -268,7 +226,7 @@ async function buildFixtureWrites(
   ]);
 
   writes.push([
-    eventPath("juryEvaluationInputs", "participant-ranking-done_jury-one"),
+    eventPath("juryEvaluationInputs", await juryEvaluationInputsDocId("participant-ranking-done", "jury-one")),
     {
       schemaVersion: 2,
       participantId: "participant-ranking-done",
@@ -315,7 +273,7 @@ async function buildFixtureWrites(
     [2, 592],
   ] as const) {
     writes.push([
-      eventPath("evaluationScores", `participant-done_jury-one_${questionNumber}`),
+      eventPath("evaluationScores", await evaluationScoreDocId("participant-done", "jury-one", questionNumber)),
       {
         schemaVersion: 2,
         participantId: "participant-done",
@@ -335,7 +293,6 @@ async function buildFixtureWrites(
     ]);
   }
 
-  // ---- Jury ----
   writes.push([
     eventPath("jury", "jury-one"),
     {
@@ -358,9 +315,7 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // jury-three: active and not yet finished, dedicated to the end-to-end
-  // jury-evaluation-flow e2e test (juryEvaluation.spec.ts) so it doesn't
-  // perturb the participant-ranking-done fixture's jury-one scores above.
+  // The juror of juryEvaluation.spec.ts: active and not finished.
   writes.push([
     eventPath("jury", "jury-three"),
     {
@@ -375,35 +330,58 @@ async function buildFixtureWrites(
   return writes;
 }
 
-async function main(): Promise<void> {
-  console.log(`Clearing emulator database for project "${PROJECT_ID}"...`);
-  await clearEmulatorDatabase();
-
-  const app = initializeApp({
-    apiKey: "test-api-key",
-    projectId: PROJECT_ID,
-  });
-  const firestore = getFirestore(app);
-  connectFirestoreEmulator(firestore, emulatorHost, emulatorPort);
-
-  const writes = await buildFixtureWrites(firestore);
-
-  console.log(`Writing ${writes.length} fixture documents...`);
-  const results = await Promise.allSettled(writes.map(([ref, data]) => setDoc(ref, data)));
-
-  const failures = results.filter((result) => result.status === "rejected");
-  if (failures.length > 0) {
-    for (const failure of failures) {
-      console.error("Seed write failed:", (failure as PromiseRejectedResult).reason);
-    }
-    console.error(`${failures.length} of ${writes.length} writes failed.`);
-    process.exit(1);
+/**
+ * Empties one emulator project and writes the fixtures; returns the number of
+ * documents. The browser tests call this before every test.
+ */
+export async function seedEmulator(
+  firestore: Firestore,
+  emulatorHost: string,
+  projectId: string
+): Promise<number> {
+  if (!projectId.startsWith("demo-")) {
+    throw new Error(
+      `Refusing to seed: project ID "${projectId}" does not start with "demo-". ` +
+        "This script must only run against a demo (emulator-only) project."
+    );
   }
-
-  console.log(`Seeded event "${EVENT_ID}" (and "unconfigured-event") with ${writes.length} documents.`);
+  const response = await fetch(
+    `http://${emulatorHost}/emulator/v1/projects/${projectId}/databases/(default)/documents`,
+    { method: "DELETE" }
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Failed to clear emulator database: ${response.status} ${response.statusText}`
+    );
+  }
+  const writes = await buildFixtureWrites(firestore);
+  await Promise.all(writes.map(([ref, data]) => setDoc(ref, data)));
+  return writes.length;
 }
 
-main().catch((error) => {
-  console.error("Seed script failed:", error);
-  process.exit(1);
-});
+async function main(): Promise<void> {
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
+  const projectId = process.env.VITE_FIREBASE_PROJECT_ID ?? "demo-fip-hifz";
+  if (!emulatorHost) {
+    throw new Error(
+      "Refusing to seed: FIRESTORE_EMULATOR_HOST is not set. " +
+        "This script must only run against the Firestore emulator."
+    );
+  }
+  const [host, port = "8080"] = emulatorHost.split(":");
+  const firestore = getFirestore(initializeApp({ apiKey: "test-api-key", projectId }));
+  connectFirestoreEmulator(firestore, host, Number(port));
+
+  const count = await seedEmulator(firestore, emulatorHost, projectId);
+  console.log(`Seeded "${projectId}": event "${EVENT_ID}" (and "unconfigured-event"), ${count} documents.`);
+
+  // Otherwise the open connection keeps the process alive for another minute.
+  await terminate(firestore);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error("Seed script failed:", error);
+    process.exit(1);
+  });
+}

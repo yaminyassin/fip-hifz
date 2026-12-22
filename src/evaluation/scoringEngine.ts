@@ -9,11 +9,9 @@ import type {
 } from "./types";
 
 /**
- * Deterministic `jury-first-v2` scorer, per
- * docs/migrations/phase-1-evaluation-model.md section 2 ("Deterministic V2
- * scorer"). All arithmetic uses IEEE-754 binary64 in the operation order
- * specified there: sections/inputs by ascending `order`, questions by
- * ascending `questionNumber`, juries by ascending `juryId`.
+ * The `jury-first-v2` scorer, see docs/migrations/phase-1-evaluation-model.md,
+ * section 2. Floating-point results depend on the order of the operations:
+ * sections and inputs go by `order`, questions by number, juries by id.
  */
 
 export type QuestionValueMap = Readonly<
@@ -65,11 +63,8 @@ function adjustmentCap(adjustment: ParticipantAdjustmentDefinition): number {
 }
 
 /**
- * Validates a stored question value map against the config's section/input
- * definitions: every value is finite, every section/input is known, every
- * required input is present exactly once, `min <= value <= max`, and the
- * value is step-aligned within a 1e-9 tolerance. Informational values are
- * validated but never affect impact.
+ * A value has to be finite, within its bounds, and on a step (within 1e-9).
+ * Informational values are checked too, although they do not count.
  */
 export function validateQuestionValues(
   config: EventEvaluationConfigV2,
@@ -226,10 +221,8 @@ function ruleMatches(
 }
 
 /**
- * Scores a single question. Impact is always clamped to `[0, cap]` as a
- * defensive scoring invariant: a negative, infinite, or NaN stored value
- * therefore cannot add points, even though `validateQuestionValues` should
- * already have rejected it upstream.
+ * The impact is clamped to `[0, cap]`, so that even an invalid stored value
+ * cannot add points.
  */
 export function scoreQuestion(
   config: EventEvaluationConfigV2,
@@ -293,7 +286,6 @@ export function scoreQuestion(
       };
     }
 
-    // setQuestionScore
     return {
       ok: true,
       value: {
@@ -333,10 +325,7 @@ export interface JuryScoreResult {
 }
 
 /**
- * Scores one jury's complete evaluation of a participant. `questionValues`
- * must contain exactly one entry for every assigned question number
- * (`incompleteEvaluation` policy: a missing, duplicate, stale, invalid, or
- * provenance-mismatched question prevents a final score).
+ * Needs the marks of every assigned question; without one there is no score.
  */
 export function scoreJury(
   config: EventEvaluationConfigV2,
@@ -354,10 +343,8 @@ export function scoreJury(
     };
   }
 
-  // The contract is exactly one score per assigned question. A duplicate in
-  // the assignment list would otherwise score that question twice (and let an
-  // unrelated map entry satisfy the size check below), silently skewing the
-  // average. Enforce uniqueness rather than trust callers.
+  // A duplicate would score that question twice and could still match the count
+  // below.
   if (new Set(orderedQuestionNumbers).size !== orderedQuestionNumbers.length) {
     return {
       ok: false,
@@ -427,8 +414,7 @@ export function scoreJury(
 }
 
 /**
- * Aggregates jury-level finals into the participant-level result, sorted by
- * `juryId` for determinism (record insertion order is never authoritative).
+ * By `juryId`, so that the result does not depend on the order of the records.
  */
 export function scoreParticipant(
   juryResultsByJuryId: ReadonlyMap<string, JuryScoreResult>
@@ -440,9 +426,7 @@ export function scoreParticipant(
   let sum = 0;
   for (const juryId of sortedJuryIds) {
     const juryFinal = juryResultsByJuryId.get(juryId)!.juryFinal;
-    // A well-formed JuryScoreResult from scoreJury is always finite, but this
-    // is the aggregation boundary: never emit a NaN/Infinity participant score
-    // if a caller hands in a malformed jury result.
+    // The last chance to stop a score that is not a number.
     if (!Number.isFinite(juryFinal)) {
       return { ok: false, errors: [`non-finite jury final for jury "${juryId}"`] };
     }

@@ -1,7 +1,4 @@
-"use client";
-
-import { motion } from "framer-motion";
-
+import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 interface BlurInProps {
@@ -13,26 +10,24 @@ interface BlurInProps {
   };
   duration?: number;
 }
+
 const BlurIn = ({ word, className, variant, duration = 1 }: BlurInProps) => {
-  const defaultVariants = {
-    hidden: { filter: "blur(10px)", opacity: 0 },
-    visible: { filter: "blur(0px)", opacity: 1 },
-  };
-  const combinedVariants = variant || defaultVariants;
+  const blurMatch = variant?.hidden.filter.match(/blur\(([^)]+)\)/);
+  const style = {
+    "--blur-in-duration": `${duration}s`,
+    ...(blurMatch ? { "--blur-in-from": blurMatch[1] } : {}),
+  } as CSSProperties;
 
   return (
-    <motion.h1
-      initial="hidden"
-      animate="visible"
-      transition={{ duration }}
-      variants={combinedVariants}
+    <h1
+      style={style}
       className={cn(
-        "font-display text-center text-4xl font-bold tracking-[-0.02em] drop-shadow-sm md:text-7xl md:leading-[5rem]",
-        className,
+        "animate-blur-in font-display text-center text-4xl font-bold tracking-[-0.02em] drop-shadow-xs md:text-7xl md:leading-20",
+        className
       )}
     >
       {word}
-    </motion.h1>
+    </h1>
   );
 };
 

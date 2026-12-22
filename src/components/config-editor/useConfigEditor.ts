@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { Timestamp } from "firebase/firestore";
 import {
   emptyDraft,
@@ -12,21 +12,17 @@ import type { EventEvaluationConfigV2 } from "@/evaluation/types";
 import { editorReducer, type EditorAction } from "./editorReducer";
 
 /**
- * Editor state: the draft, plus a debounced "what would this publish as"
- * derivation (hashes + validation errors).
- *
- * Stamping is async (Web Crypto) and validation walks the whole config, so
- * both are debounced rather than run on every keystroke. The consequence
- * matters for the UI: `stamped` LAGS `draft`, so the publish button must be
- * disabled while `isDeriving` is true — otherwise a fast click could publish
- * the previous keystroke's config.
+ * The draft, and what it would be published as (hashes and validation errors).
+ * That is derived after a pause in typing, so it lags the draft: publishing has
+ * to wait while `isDeriving`.
  */
 
 const DEBOUNCE_MS = 250;
 
-/** Firestore's hard per-document ceiling. A config approaching it is a
- * genuine risk with many categories and slots, so the byte count is surfaced
- * rather than discovered as a failed write. */
+/**
+ * Firestore's limit for one document, which many categories and slots can
+ * reach.
+ */
 const FIRESTORE_DOC_LIMIT_BYTES = 1_048_576;
 
 export interface ConfigEditorState {
@@ -34,10 +30,8 @@ export interface ConfigEditorState {
   dispatch: (action: EditorAction) => void;
   /** The stamped config, or null while deriving or if stamping failed. */
   stamped: EventEvaluationConfigV2 | null;
-  /** Validation errors for the current stamped config. */
   errors: string[];
   isDeriving: boolean;
-  /** True when the draft differs from the config it was loaded from. */
   isDirty: boolean;
   canPublish: boolean;
   approximateBytes: number;
@@ -46,61 +40,57 @@ export interface ConfigEditorState {
   reset: (draft: ConfigDraft) => void;
 }
 
+interface Derivation {
+  stamped: EventEvaluationConfigV2 | null;
+  errors: string[];
+}
+
+const INSECURE_CONTEXT_ERRORS = [
+  "This page is not running in a secure context, so configuration " +
+    "hashes cannot be computed. Open the app over https or on localhost.",
+];
+
+async function derive(draft: ConfigDraft): Promise<Derivation> {
+  try {
+    // Not part of the hashes; publishing sets the real time.
+    const stamped = await stampDraft(draft, Timestamp.fromMillis(0));
+    const validation = validateEvaluationConfig(stamped);
+    return { stamped, errors: validation.ok ? [] : validation.errors };
+  } catch (error) {
+    return { stamped: null, errors: [error instanceof Error ? error.message : String(error)] };
+  }
+}
+
 export function useConfigEditor(
   initialDraft?: ConfigDraft,
   initialConfigVersion = "config-v1"
 ): ConfigEditorState {
   const [draft, dispatch] = useReducer(
     editorReducer,
-    initialDraft ?? emptyDraft(initialConfigVersion)
+    undefined,
+    () => initialDraft ?? emptyDraft(initialConfigVersion)
   );
+  const [baseline, setBaseline] = useState(() => canonicalStringify(draft));
+  // The last finished derivation, with the draft it belongs to: the current
+  // one is still being derived whenever that is a different draft.
+  const [derived, setDerived] = useState<(Derivation & { draft: ConfigDraft }) | null>(null);
 
-  const [stamped, setStamped] = useState<EventEvaluationConfigV2 | null>(null);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [isDeriving, setIsDeriving] = useState(false);
+  const secureContext = isSecureContextForHashing();
+  const isDeriving = secureContext && derived?.draft !== draft;
+  const stamped = derived?.stamped ?? null;
+  const errors = secureContext ? (derived?.errors ?? []) : INSECURE_CONTEXT_ERRORS;
 
-  const baseline = useRef(canonicalStringify(initialDraft ?? emptyDraft(initialConfigVersion)));
-  const secureContext = useMemo(() => isSecureContextForHashing(), []);
-
-  const serialized = useMemo(() => canonicalStringify(draft), [draft]);
-  const isDirty = serialized !== baseline.current;
-  const approximateBytes = useMemo(
-    () => new TextEncoder().encode(serialized).length,
-    [serialized]
-  );
+  const serialized = canonicalStringify(draft);
+  const approximateBytes = new TextEncoder().encode(serialized).length;
 
   useEffect(() => {
-    if (!secureContext) {
-      setErrors([
-        "This page is not running in a secure context, so configuration " +
-          "hashes cannot be computed. Open the app over https or on localhost.",
-      ]);
-      return;
-    }
+    if (!secureContext) return;
 
-    setIsDeriving(true);
     let cancelled = false;
     const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          // provisionedAt is excluded from both hashes, so a fixed value here
-          // keeps the derivation stable across keystrokes; the real publish
-          // timestamp is stamped by the provisioning service.
-          const next = await stampDraft(draft, Timestamp.fromMillis(0));
-          if (cancelled) return;
-          const validation = validateEvaluationConfig(next);
-          setStamped(next);
-          setErrors(validation.ok ? [] : validation.errors);
-        } catch (error) {
-          if (cancelled) return;
-          setStamped(null);
-          setErrors([
-            error instanceof Error ? error.message : String(error),
-          ]);
-        } finally {
-          if (!cancelled) setIsDeriving(false);
-        }
-      })();
+      void derive(draft).then((derivation) => {
+        if (!cancelled) setDerived({ ...derivation, draft });
+      });
     }, DEBOUNCE_MS);
 
     return () => {
@@ -109,10 +99,10 @@ export function useConfigEditor(
     };
   }, [draft, secureContext]);
 
-  const reset = useCallback((next: ConfigDraft) => {
-    baseline.current = canonicalStringify(next);
+  const reset = (next: ConfigDraft) => {
+    setBaseline(canonicalStringify(next));
     dispatch({ type: "replaceDraft", draft: next });
-  }, []);
+  };
 
   return {
     draft,
@@ -120,7 +110,7 @@ export function useConfigEditor(
     stamped,
     errors,
     isDeriving,
-    isDirty,
+    isDirty: serialized !== baseline,
     canPublish:
       secureContext &&
       !isDeriving &&

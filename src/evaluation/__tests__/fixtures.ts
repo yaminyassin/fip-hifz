@@ -7,12 +7,6 @@ import type {
   QuestionTypeDefinition,
 } from "../types";
 
-/**
- * Non-test fixture builders shared by the pure scoring-engine test suite.
- * Deliberately outside `*.test.ts` naming so vitest never collects this
- * file as a test target itself.
- */
-
 const FIXED_TIMESTAMP = Timestamp.fromDate(new Date("2026-01-01T00:00:00.000Z"));
 
 function baseConfig(
@@ -32,9 +26,7 @@ function baseConfig(
       outputDecimals: 2,
       rounding: "ecmascript-math-round",
     },
-    // A config with no categories is no longer valid (it cannot score
-    // anyone), so fixtures that only care about question types or override
-    // rules still need one. Fixtures that exercise categories override this.
+    // A config without categories is invalid.
     categories: {
       FIXTURE_CAT: {
         id: "FIXTURE_CAT",
@@ -55,10 +47,8 @@ function baseConfig(
 }
 
 /**
- * Trial 2 (`trial-weighted-2026`): decimal weights, a subtractive section,
- * an additive section, a terminal void, and an additive participant
- * adjustment. See docs/migrations/phase-1-evaluation-model.md section 5,
- * "Trial 2: trial-weighted-2026".
+ * Trial 2 of docs/migrations/phase-1-evaluation-model.md, section 5: decimal
+ * weights, a subtracted and an added section, a void rule, and an added bonus.
  */
 export function buildTrialWeightedConfig(): EventEvaluationConfigV2 {
   const categories: Record<string, EventCategoryDefinition> = {
@@ -192,10 +182,8 @@ export function buildTrialWeightedConfig(): EventEvaluationConfigV2 {
 }
 
 /**
- * Trial 3 (`trial-shapes-2026`) base numeric fixture: three subtractive
- * weights, one additive weight, an additive overall bonus, and a
- * subtractive participant/jury adjustment. See design section 5, "Trial 3:
- * trial-shapes-2026".
+ * Trial 3 of the same section: three subtracted weights, an added one, an added
+ * bonus, and a subtracted adjustment.
  */
 export function buildTrialShapesConfig(): EventEvaluationConfigV2 {
   const categories: Record<string, EventCategoryDefinition> = {
@@ -353,10 +341,8 @@ export function buildTrialShapesConfig(): EventEvaluationConfigV2 {
 }
 
 /**
- * A minimal single-section config purpose-built for the eight override
- * action/combination fixtures in design section 5 ("Override action
- * fixtures"). Each case is selected by a distinct `flag` value so all eight
- * rules can coexist in one validated config without cross-triggering.
+ * The override action fixtures of the same section. Each case has a `flag`
+ * value of its own, so the rules do not trigger each other.
  */
 export function buildOverrideMatrixConfig(): EventEvaluationConfigV2 {
   const questionTypes: Record<string, QuestionTypeDefinition> = {

@@ -16,9 +16,8 @@ import time
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
 
-# Configuration
-BATCH_SIZE = 5  # Number of images to process in each batch
-MAX_RETRIES = 5  # Maximum retry attempts for failed batches
+BATCH_SIZE = 5
+MAX_RETRIES = 5
 RETRY_DELAY = 3  # seconds between retries
 BATCH_DELAY = 2  # seconds between batches to prevent overloading
 COLLECTION_NAME = 'quran'
@@ -32,7 +31,6 @@ class QuranImageUploader:
     def _initialize_firebase(self):
         """Initialize Firebase Admin SDK with multiple credential options."""
         try:
-            # Try different credential sources in order of preference
             if os.getenv('GOOGLE_APPLICATION_CREDENTIALS'):
                 cred = credentials.ApplicationDefault()
                 firebase_admin.initialize_app(cred)
@@ -70,7 +68,6 @@ class QuranImageUploader:
         script_dir = Path(__file__).parent
         workspace_root = script_dir.parent
         
-        # Possible locations for quran images
         possible_locations = [
             Path("~/Downloads/small").expanduser(),
             workspace_root / "obs" / "assets" / "quran",
@@ -84,7 +81,6 @@ class QuranImageUploader:
                 print(f"✅ Found quran images directory: {location}")
                 return location
         
-        # If not found, prompt user
         print("❌ Quran images directory not found in common locations:")
         for loc in possible_locations:
             print(f"  - {loc}")
@@ -106,7 +102,6 @@ class QuranImageUploader:
             print("❌ No PNG files found in the directory.")
             sys.exit(1)
         
-        # Sort files by numeric value in filename
         def get_page_number(filename):
             try:
                 return int(filename.stem)
@@ -138,24 +133,19 @@ class QuranImageUploader:
     def prepare_image_data(self, png_file: Path) -> Dict[str, Any]:
         """Convert image file to base64 and prepare document data."""
         try:
-            # Read the image file
             with open(png_file, "rb") as image_file:
                 image_data = image_file.read()
             
-            # Convert to base64
             base64_data = base64.b64encode(image_data).decode('utf-8')
             
-            # Add data URL prefix for consistency
             page_data = f"data:image/png;base64,{base64_data}"
             
-            # Get page number for sorting
             def get_page_number(filename):
                 try:
                     return int(filename.stem)
                 except ValueError:
                     return 0
             
-            # Create document data
             doc_data = {
                 'filename': png_file.name,
                 'page': page_data,
@@ -177,13 +167,11 @@ class QuranImageUploader:
         uploaded = []
         failed = []
         
-        # Retry logic for each batch
         for attempt in range(MAX_RETRIES):
             try:
                 batch = self.db.batch()
                 batch_data = []
                 
-                # Prepare all documents in the batch
                 for png_file in batch_files:
                     doc_data = self.prepare_image_data(png_file)
                     if doc_data:
@@ -203,12 +191,11 @@ class QuranImageUploader:
                     for doc_id, filename in batch_data:
                         uploaded.append(filename)
                     
-                    # Delay between batches to prevent overloading
                     if batch_number < total_batches:
                         print(f"   ⏳ Waiting {BATCH_DELAY}s before next batch...")
                         time.sleep(BATCH_DELAY)
                 
-                break  # Success, break retry loop
+                break
                 
             except Exception as e:
                 error_msg = str(e)
@@ -248,7 +235,6 @@ class QuranImageUploader:
             else:
                 print(f"⚠️  Partial upload detected: {uploaded_count}/{expected_count} documents")
                 
-                # Find missing files
                 uploaded_ids = {doc.id for doc in uploaded_docs}
                 missing_files = [f for f in expected_files if f.stem not in uploaded_ids]
                 
@@ -274,17 +260,13 @@ class QuranImageUploader:
         print(f"Max retries: {MAX_RETRIES}")
         print("=" * 50)
         
-        # Step 1: Find quran images directory
         quran_images_dir = self.find_quran_images_directory()
         
-        # Step 2: Get all PNG files
         png_files = self.get_png_files(quran_images_dir)
         print(f"✅ Found {len(png_files)} PNG files to process")
         
-        # Step 3: Check existing uploads
         existing_ids = self.check_existing_uploads()
         
-        # Step 4: Filter out already uploaded files
         files_to_upload = [f for f in png_files if f.stem not in existing_ids]
         
         if not files_to_upload:
@@ -294,7 +276,6 @@ class QuranImageUploader:
         print(f"\n🚀 Uploading {len(files_to_upload)} remaining images (batch size: {BATCH_SIZE})")
         print(f"   Skipping {len(existing_ids)} already uploaded images")
         
-        # Step 5: Process in batches
         uploaded_files = []
         failed_files = []
         
@@ -307,7 +288,6 @@ class QuranImageUploader:
             uploaded_files.extend(batch_uploaded)
             failed_files.extend(batch_failed)
         
-        # Step 6: Print summary
         print(f"\n🎉 Upload process completed!")
         print(f"✅ Successfully uploaded: {len(uploaded_files)} files")
         print(f"❌ Failed uploads: {len(failed_files)} files")
@@ -318,7 +298,6 @@ class QuranImageUploader:
             for failed_file in failed_files:
                 print(f"   - {failed_file}")
         
-        # Step 7: Verify uploads
         if self.verify_uploads(png_files):
             print("\n🎉 All images uploaded successfully!")
         else:

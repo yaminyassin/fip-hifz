@@ -1,38 +1,21 @@
 rules_version = '2';
 
-// fip-hifz Firestore security rules — shape-validated open access.
+// These rules know nothing about who is asking: nobody signs in, so any client
+// may read and write. They only enforce structure: known paths, documents of the
+// shape the app writes, and a config that can be frozen. That stops malformed
+// data and accidents, not an attacker.
 //
-// POSTURE. Real authentication is deferred (Phase 1b). These rules therefore
-// make NO identity assertions: any client may read and write. What they do
-// enforce is STRUCTURE — only known collection paths are writable, documents
-// must match the shape the app actually produces, and the evaluation config
-// can be frozen. This is a large improvement over the expired allow-all
-// default it replaces (which denied every request from 2024-12-24 onward and
-// made the deployed app non-functional), but it is NOT an access control
-// system. Do not describe any clause here as a security control against a
-// motivated attacker. It stops malformed data and accidental destruction,
-// not vandalism.
+// Rules cannot iterate over lists or maps, so nested structures such as
+// config.categories are only checked at the top level. The deep check is in
+// src/evaluation/configValidation.ts, which the app runs on every config it
+// loads.
 //
-// LIMITS OF THE RULES LANGUAGE. Rules cannot iterate lists or maps, so nested
-// structures (config.categories, config.questionTypes, score `values`) are
-// validated only at the top level: right type, present, non-empty where that
-// is checkable. Deep semantic validation lives in
-// src/evaluation/configValidation.ts and runs fail-closed in the client
-// loader (src/evaluation/eventDescriptor.ts) — a config that satisfies these
-// rules can still be rejected there, which is the intended layering.
-//
-// get() SEMANTICS. A get() inside a batched write or transaction observes
-// PRE-COMMIT state. Cross-checking the config document against a descriptor
-// written in the same batch would therefore always deny, so publish is a
-// single atomic batch validated per-document. Score writes DO cross-check the
-// event descriptor: a different document, not written in the same commit, and
-// the check turns a stale-provenance score from a silently-discarded document
-// into a visible permission-denied.
+// get() and exists() see the state BEFORE a batch or transaction is committed.
+// The descriptor and the config are written in one batch, so neither can be
+// checked against the other here.
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ---------- generic helpers ----------
 
     function isNonEmptyString(v) {
       return v is string && v.size() > 0;
@@ -58,17 +41,12 @@ service cloud.firestore {
       return v is list;
     }
 
-    // The incoming document. For an update this is the FULL merged result,
-    // not just the changed fields.
+    // For an update this is the whole merged document, not the changed fields.
     function inc() {
       return request.resource.data;
     }
 
-    // ---------- event descriptor ----------
-
-    // Mirrors parseDescriptor() in src/evaluation/eventDescriptor.ts. Kept in
-    // sync deliberately: the client re-verifies all of this and fails closed,
-    // so drift here degrades to a fail-closed event rather than a bad score.
+    // Keep in step with parseDescriptor() in src/evaluation/eventDescriptor.ts.
     function isValidDescriptor(d, eventId) {
       return isMap(d)
         && d.schemaVersion == 2
@@ -85,18 +63,9 @@ service cloud.firestore {
            ]);
     }
 
-    // ---------- events/{eventId} ----------
-
-    // configLocked is a one-way freeze. Absent means false, so every legacy
-    // event document stays writable.
-    //
-    // The exists() guard is REQUIRED, not defensive. createEvent writes the
-    // event document and its config in ONE batch, and inside a batch both
-    // get() and exists() observe PRE-COMMIT state — so while the config
-    // document is being evaluated, the event document it belongs to does not
-    // exist yet. Without the guard, get() returns null, `.data` on null raises
-    // "Null value error", and the entire create is denied. A brand-new event
-    // is by definition not frozen, so absent correctly means unlocked.
+    // The exists() is needed: when an event is created, its config is checked
+    // while the event of the same batch does not exist yet, and get() on a
+    // missing document is an error that denies everything.
     function lockedNow(eventId) {
       return exists(/databases/$(database)/documents/events/$(eventId))
         && get(/databases/$(database)/documents/events/$(eventId))
@@ -118,31 +87,23 @@ service cloud.firestore {
     }
 
     match /events/{eventId} {
-      // Read must include list: EventSelector enumerates /events on the very
-      // first screen, and a denied list renders an empty, unexplained picker.
       allow read: if true;
 
       allow create: if eventShapeOk(eventId)
-        // A new event may not be born frozen — unfreezing is denied below, so
-        // that state would be unrecoverable in-app.
+        // Freezing cannot be undone, so an event may not start that way.
         && inc().get('configLocked', false) == false;
 
       allow update: if eventShapeOk(eventId)
-        // Monotonic freeze: false -> true allowed, true -> false denied.
+        // Freezing is allowed, unfreezing is not.
         && (resource.data.get('configLocked', false) == false
             || inc().get('configLocked', false) == true)
-        // While frozen, the descriptor is immutable.
         && (resource.data.get('configLocked', false) == false
             || inc().get('evaluation', null) == resource.data.get('evaluation', null));
 
-      // Deleting an event would orphan every subcollection under it (rules
-      // cannot cascade). Archival is a status change, not a delete.
+      // Its subcollections would stay behind.
       allow delete: if false;
     }
 
-    // ---------- events/{eventId}/app_config/{doc} ----------
-
-    // Top-level shape only — see LIMITS above.
     function evaluationConfigShapeOk() {
       return inc().schemaVersion == 2
         && isNonEmptyString(inc().configVersion)
@@ -164,30 +125,23 @@ service cloud.firestore {
 
     match /events/{eventId}/app_config/evaluation {
       allow read: if true;
-      // Client-writable BY DESIGN: the in-app config editor is a browser
-      // client and this is the document it publishes. With auth deferred,
-      // "client read-only" and "in-app editor" cannot both hold. The freeze
-      // flag is what protects a live competition.
+      // The config editor in the app publishes this document. Freezing the event
+      // is what protects a live competition.
       allow create, update: if evaluationConfigShapeOk() && !lockedNow(eventId);
       allow delete: if false;
     }
 
     match /events/{eventId}/app_config/evaluation_draft {
-      // Editor autosave. Deliberately unvalidated — a draft is work in
-      // progress and is never read by the scoring path.
+      // Not validated: a draft is unfinished work that nothing scores by.
       allow read, write: if !lockedNow(eventId);
     }
 
     match /events/{eventId}/app_config/auth_settings {
-      // Readable because the client-side login compares against it. That is
-      // exactly as weak as it sounds; it is the deferred-auth tradeoff, not
-      // something these rules can fix.
+      // The login compares the code in the browser, so anyone can read it.
       allow read: if true;
       allow create: if isNonEmptyString(inc().eventPassword)
         && inc().keys().hasOnly(['eventPassword', 'createdAt', 'updatedAt']);
-      // Denying update/delete closes the password-takeover path: today
-      // useAuth self-issues "${eventId}-admin" for any event missing this
-      // document, and nothing stops a second caller overwriting it.
+      // Otherwise anyone could take over an event by changing its code.
       allow update, delete: if false;
     }
 
@@ -199,26 +153,19 @@ service cloud.firestore {
     }
 
     match /events/{eventId}/app_config/legacy_results {
-      // Written by the offline migration (Admin SDK bypasses rules) and only
-      // ever displayed. Archived competition results must not be
-      // client-editable.
+      // Archived results, written by the migration with the Admin SDK.
       allow read: if true;
       allow write: if false;
     }
 
-    // Any other app_config document is unknown to the app.
     match /events/{eventId}/app_config/{other} {
       allow read: if true;
       allow write: if false;
     }
 
-    // ---------- events/{eventId}/participants/{participantId} ----------
-
-    // For an update, request.resource.data is the FULL merged document, so the
-    // checks below run against the merged result. The required set is
-    // restricted to the 13 fields present on all 206 real participant
-    // documents in the production backup — requiring evaluationStarted or
-    // createdAt would make every migrated participant permanently unwritable.
+    // The required fields are the 13 that every participant in production has.
+    // Older ones lack evaluationStarted and createdAt, and could never be
+    // written again if those were required.
     function participantShapeOk() {
       return isNonEmptyString(inc().name)
         && isInt(inc().age)
@@ -235,6 +182,7 @@ service cloud.firestore {
         && isInt(inc().activeQuestion)
         && (!('email' in inc()) || inc().email is string)
         && (!('photo' in inc()) || inc().photo is string)
+        && (!('hasPhoto' in inc()) || isBool(inc().hasPhoto))
         && (!('evaluationStarted' in inc()) || isBool(inc().evaluationStarted))
         && (!('createdAt' in inc()) || isTimestamp(inc().createdAt))
         && (!('updatedAt' in inc()) || isTimestamp(inc().updatedAt))
@@ -243,22 +191,27 @@ service cloud.firestore {
              'name', 'age', 'country', 'category', 'school', 'scheduled',
              'isDone', 'isActive', 'flag', 'parentsName', 'phoneNum',
              'assignedQuestions', 'activeQuestion', 'email', 'photo',
-             'evaluationStarted', 'createdAt', 'updatedAt', 'id'
+             'hasPhoto', 'evaluationStarted', 'createdAt', 'updatedAt', 'id'
            ]);
     }
 
     match /events/{eventId}/participants/{participantId} {
       allow read: if true;
       allow create, update: if participantShapeOk();
-      // deleteParticipant() cascades to score documents first and removes the
-      // participant last.
       allow delete: if true;
     }
 
-    // ---------- events/{eventId}/jury/{juryId} ----------
+    // Apart from the participants, so that lists and live updates do not download
+    // the photos. Older events still have them on the participant.
+    match /events/{eventId}/participantPhotos/{participantId} {
+      allow read: if true;
+      allow create, update: if isNonEmptyString(inc().photo)
+        && (!('updatedAt' in inc()) || isTimestamp(inc().updatedAt))
+        && inc().keys().hasOnly(['photo', 'updatedAt']);
+      allow delete: if true;
+    }
 
-    // addJury() uses addDoc() and only then writes back `id`, so `id` must be
-    // optional on create. When present it must equal the document id.
+    // Older versions of the app added `id` in a second write, so it is optional.
     function juryShapeOk(juryId) {
       return isNonEmptyString(inc().name)
         && isInt(inc().currentQuestion)
@@ -276,13 +229,8 @@ service cloud.firestore {
       allow delete: if true;
     }
 
-    // ---------- evaluation documents ----------
-
-    // The event descriptor is the single source of provenance truth. A score
-    // stamped with a stale fingerprint (a juror who left a tab open across a
-    // config republish) is rejected HERE and surfaces as permission-denied,
-    // instead of being written and then silently discarded by useParticipants'
-    // provenance filter at read time.
+    // Refuses a score under rules that are no longer the published ones, for
+    // example from a tab left open. The ranking would ignore it without a word.
     function matchesDescriptor(eventId) {
       let d = get(/databases/$(database)/documents/events/$(eventId)).data.evaluation;
       return inc().configVersion == d.configVersion
@@ -290,9 +238,7 @@ service cloud.firestore {
         && inc().algorithmVersion == d.mode;
     }
 
-    // source.kind == 'nativeV2' is what the app writes. Migrated archive
-    // documents carry a different source and are written by the Admin SDK,
-    // which bypasses rules entirely.
+    // Migrated documents have another `source`; the Admin SDK writes those.
     function evaluationCommonOk(eventId) {
       return inc().schemaVersion == 2
         && isNonEmptyString(inc().participantId)
@@ -320,7 +266,7 @@ service cloud.firestore {
              'algorithmVersion', 'assignmentHash', 'values', 'source',
              'createdAt', 'updatedAt'
            ]);
-      // clearEvaluationScores() on reassignment, and the participant cascade.
+      // Drawing other pages and deleting a participant both delete scores.
       allow delete: if true;
     }
 
@@ -335,11 +281,7 @@ service cloud.firestore {
       allow delete: if true;
     }
 
-    // ---------- retired collections ----------
-
-    // Legacy V1 scoring. The app no longer reads or writes these; the offline
-    // migration reads them via the Admin SDK. Denied outright so no client can
-    // resurrect the old model.
+    // The scoring before evaluationScores; nothing in the app uses it any more.
     match /events/{eventId}/scores/{doc=**} {
       allow read, write: if false;
     }
@@ -348,14 +290,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Quran page images moved to Firebase Hosting static assets
-    // (public/quran/mushaf-v1/). This collection is dead weight pending
-    // post-deploy archival and deletion.
+    // The page images are static files now, in public/quran/mushaf-v1/.
     match /quran/{doc=**} {
       allow read, write: if false;
     }
-
-    // ---------- default deny ----------
 
     match /{document=**} {
       allow read, write: if false;

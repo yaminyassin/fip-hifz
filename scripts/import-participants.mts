@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env vpx
 import { readFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import path from "node:path";
@@ -19,6 +19,7 @@ import XLSX from "xlsx";
 import { loadEvaluationConfig } from "../src/evaluation/eventDescriptor";
 import type { EventEvaluationConfigV2 } from "../src/evaluation/types";
 import { AVAILABLE_COUNTRIES } from "../src/lib/countryUtils";
+import { PARTICIPANT_PHOTOS_COLLECTION } from "../src/lib/photo";
 import {
   generateParticipantId,
   participantIdValidationError,
@@ -248,6 +249,8 @@ export function parseCliArgs(
 }
 
 export function cleanText(value: unknown): string {
+  // Callers pass CSV cells and strings; an object would be a caller bug.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return String(value ?? "").trim().replace(/\s+/g, " ");
 }
 
@@ -675,6 +678,11 @@ export function estimateAtomicCommitBytes(
   );
 }
 
+/** A photo is a document of its own, see applyImportPlan. */
+function participantWriteCount(participant: PlannedParticipant): number {
+  return participant.data.photo ? 2 : 1;
+}
+
 function atomicCommitSizeIssue(
   eventId: string,
   participants: readonly PlannedParticipant[]
@@ -843,6 +851,7 @@ export async function buildImportPlan(
   let participantsPlanned = 0;
   let estimatedCommitBytes = COMMIT_BASE_OVERHEAD_BYTES;
   let retainParticipants = rows.length <= MAX_ATOMIC_WRITES;
+  let atomicWrites = 0;
 
   if (!retainParticipants) {
     issues.push({
@@ -861,6 +870,7 @@ export async function buildImportPlan(
     participantsPlanned++;
     if (rows.length > MAX_ATOMIC_WRITES) continue;
 
+    atomicWrites += participantWriteCount(transformed.participant);
     estimatedCommitBytes += estimateParticipantWriteBytes(eventId, transformed.participant);
     if (estimatedCommitBytes > MAX_ATOMIC_COMMIT_ESTIMATED_BYTES) {
       retainParticipants = false;
@@ -870,6 +880,12 @@ export async function buildImportPlan(
   }
 
   issues.push(...duplicateIdIssues(candidates));
+  if (atomicWrites > MAX_ATOMIC_WRITES) {
+    issues.push({
+      scope: "file",
+      message: `import needs ${atomicWrites} writes (a photo is one of its own); atomic imports are limited to ${MAX_ATOMIC_WRITES}`,
+    });
+  }
   if (estimatedCommitBytes > MAX_ATOMIC_COMMIT_ESTIMATED_BYTES) {
     issues.push({
       scope: "file",
@@ -928,20 +944,35 @@ function existingCollisionIssues(
     }));
 }
 
+/**
+ * Writes every participant in one atomic batch. Photos go to
+ * `participantPhotos/{participantId}`, like the app does: Firestore always sends
+ * whole documents, so a photo inside the participant would travel along with
+ * every list and every live update.
+ */
 export async function applyImportPlan(
   db: Firestore,
   eventId: string,
   participants: readonly PlannedParticipant[]
 ): Promise<void> {
-  if (participants.length > MAX_ATOMIC_WRITES) {
-    throw new Error(`atomic imports are limited to ${MAX_ATOMIC_WRITES} participants`);
+  const writes = participants.reduce((sum, planned) => sum + participantWriteCount(planned), 0);
+  if (writes > MAX_ATOMIC_WRITES) {
+    throw new Error(`atomic imports are limited to ${MAX_ATOMIC_WRITES} writes`);
   }
   const sizeIssue = atomicCommitSizeIssue(eventId, participants);
   if (sizeIssue) throw new Error(sizeIssue.message);
   const batch = db.batch();
   for (const participant of participants) {
+    const { photo, ...details } = participant.data;
+    if (photo) {
+      batch.set(db.doc(`events/${eventId}/${PARTICIPANT_PHOTOS_COLLECTION}/${participant.id}`), {
+        photo,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
     batch.create(db.doc(`events/${eventId}/participants/${participant.id}`), {
-      ...participant.data,
+      ...details,
+      hasPhoto: Boolean(photo),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -1084,9 +1115,8 @@ async function loadVerifiedConfig(
       return snapshot.exists ? snapshot.data() : undefined;
     },
     getConfigDocument: async (configPath) => {
-      // An absent document is `undefined` (config missing); a thrown read
-      // error (permission denied, network) propagates so it's reported as a
-      // real operational failure rather than a missing config.
+      // Only an absent document is a missing config; a failed read is reported
+      // as what it is.
       const snapshot = await db.doc(configPath).get();
       return snapshot.exists ? snapshot.data() : undefined;
     },

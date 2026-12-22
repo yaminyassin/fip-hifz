@@ -14,8 +14,8 @@ These are hard constraints. A workflow that violates them is wrong even if the c
 2. **Trial run before scale-out.** Never fan out across N files/features first. Run the *full* pipeline (implement → review → fix → verify) on **3 representative units**, confirm the approach, then scale. If the trial reveals the plan is wrong, fix the plan — not the symptoms.
 3. **Adversarial review is mandatory.** Every implementation unit gets **1 implementer + 2 independent reviewers** in *separate context windows*. Reviewers receive **only the diff**, are told **"assume the code is wrong — your only job is to find bugs and reasons it does not work,"** and get no access to the implementer's reasoning. Split context = independent judgment.
 4. **Reject documented hacks.** If code needs a paragraph-long comment to justify why a workaround is acceptable, the reviewer rejects it. Force the correct implementation.
-5. **Ground truth is objective, never self-reported.** An agent claiming "done" means nothing. Done = `npm run tsc` clean **and** `npm run lint` clean **and** the relevant smoke test passes **and** the flow was driven in a real browser (Claude in Chrome). Codex/gpt agents in particular must have their diffs and done-checks verified — never trust their self-reported completion.
-6. **Type/lint errors are the work queue.** After a batch of generation, run `tsc -b`, group errors by file/feature, write them to a file, and dispatch fixes as discrete, measurable units. Same pattern Bun used with `cargo check`.
+5. **Ground truth is objective, never self-reported.** An agent claiming "done" means nothing. Done = `npm run check` clean (types and lint) **and** the relevant smoke test passes **and** the flow was driven in a real browser (Claude in Chrome). Codex/gpt agents in particular must have their diffs and done-checks verified — never trust their self-reported completion.
+6. **Type/lint errors are the work queue.** After a batch of generation, run `npm run check`, group errors by file/feature, write them to a file, and dispatch fixes as discrete, measurable units. Same pattern Bun used with `cargo check`.
 7. **No destructive git.** Agents may only run `git` commands that commit specific named files. **Never** `git stash`, `git reset`, `git checkout -- .`, `git clean`, or anything that can discard uncommitted work. Parallel agents sharing a tree will destroy each other's work otherwise.
 8. **Worktree isolation for parallel writes.** Any workflow whose agents mutate files concurrently must use `isolation: 'worktree'`. This prevents cross-agent clobbering and disk contention.
 9. **No skipped/deleted tests.** Once a smoke test or assertion exists, it may not be skipped, deleted, or weakened to make a build pass. Regressions are tracked and fixed, not hidden.
@@ -63,7 +63,7 @@ implement  →  review×2 (adversarial, diff-only)  →  apply-fixes  →  valid
 - **implement** — writes code in an isolated worktree, following the migration doc from the planning phase.
 - **review×2** — two reviewers in separate contexts, diff-only, "assume it's wrong." Findings are structured (schema: `{blocking: bool, findings: [...]}`).
 - **apply-fixes** — implementer addresses only blocking findings; re-review if a fix is non-trivial.
-- **validate** — opus runs `tsc -b`, `lint`, the unit's smoke test; confirms no test was skipped/weakened.
+- **validate** — opus runs `npm run check`, the unit's smoke test; confirms no test was skipped/weakened.
 - **verify-in-browser** — drive the actual flow with Claude in Chrome and confirm observable behavior.
 
 A unit is merged only when review is clean, validation is green, and the browser check passes.

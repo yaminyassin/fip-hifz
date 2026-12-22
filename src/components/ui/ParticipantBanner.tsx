@@ -1,43 +1,21 @@
 import { Card } from "../shadcn/card";
 import { useActiveParticipant } from "@/hooks/useActiveParticipant";
 import { useTranslation } from "react-i18next";
-import { Label } from "../shadcn/label";
-import { useCallback, useMemo } from "react";
+
+/** Splits a name over two styles; the first half gets the odd word. */
+function splitName(fullName: string): [string, string] {
+  const words = fullName.trim().split(" ");
+  const middle = Math.ceil(words.length / 2);
+  return [words.slice(0, middle).join(" "), words.slice(middle).join(" ")];
+}
 
 export const ParticipantBanner = () => {
-  const { data: activeParticipant, isLoading, error } = useActiveParticipant();
+  const { data: activeParticipant, isLoading } = useActiveParticipant();
   const { t } = useTranslation();
-
-  const splitName = useCallback((fullName: string) => {
-    if (!fullName || !fullName.trim()) {
-      return { name1: "", name2: "" };
-    }
-
-    const words = fullName.trim().split(" ");
-    const numWords = words.length;
-    let name1 = "";
-    let name2 = "";
-
-    if (numWords === 1) {
-      name1 = words[0];
-    } else if (numWords > 1) {
-      // Ensure name2 gets more words on odd counts
-      const midpoint = Math.floor((numWords + (numWords % 2)) / 2);
-      name1 = words.slice(0, midpoint).join(" ");
-      name2 = words.slice(midpoint).join(" ");
-    }
-
-    return { name1, name2 };
-  }, []);
-
-  const { name1, name2 } = useMemo(
-    () => splitName(activeParticipant?.name ?? " "),
-    [activeParticipant?.name, splitName]
-  );
 
   if (isLoading) {
     return (
-      <Card className="w-full shadow-lg bg-card/50 backdrop-blur-sm p-4">
+      <Card className="w-full shadow-lg bg-card/50 backdrop-blur-xs p-4">
         <div className="text-center text-muted-foreground">
           {t("participants.banner.loading")}
         </div>
@@ -45,9 +23,9 @@ export const ParticipantBanner = () => {
     );
   }
 
-  if (error || !activeParticipant) {
+  if (!activeParticipant) {
     return (
-      <Card className="w-full shadow-lg bg-card/50 backdrop-blur-sm p-4">
+      <Card className="w-full shadow-lg bg-card/50 backdrop-blur-xs p-4">
         <div className="text-center text-muted-foreground">
           {t("participants.banner.noParticipant")}
         </div>
@@ -55,18 +33,20 @@ export const ParticipantBanner = () => {
     );
   }
 
+  const [firstNames, lastNames] = splitName(activeParticipant.name);
+
   return (
-    <div className="flex flex-row items-center justify-between gap-6 md:gap-8 flex-grow bg-[#FFFEFA] p-8">
-      <div className="flex flex-row items-center justify-center">
-        <Label className="font-cera text-3xl md:text-4xl font-bold text-[#2F3046]">
-          {name1}
-        </Label>
-        {name2 && (
+    <div className="flex flex-row flex-wrap items-center justify-between gap-x-6 gap-y-2 md:gap-8 grow bg-[#FFFEFA] p-4 sm:p-8">
+      <div className="flex flex-row flex-wrap items-center">
+        <span className="font-cera text-3xl md:text-4xl font-bold text-[#2F3046]">
+          {firstNames}
+        </span>
+        {lastNames && (
           <>
             <div className="w-2 h-2 " />
-            <Label className="font-cera text-3xl md:text-4xl font-light text-[#2F3046]">
-              {name2}
-            </Label>
+            <span className="font-cera text-3xl md:text-4xl font-light text-[#2F3046]">
+              {lastNames}
+            </span>
           </>
         )}
       </div>
@@ -76,9 +56,9 @@ export const ParticipantBanner = () => {
           <span className="text-2xl md:text-3xl" aria-hidden="true">
             {activeParticipant.flag}
           </span>
-          <Label className="font-cera text-lg md:text-xl font-medium text-[#2F3046]">
+          <span className="font-cera text-lg md:text-xl font-medium text-[#2F3046]">
             {activeParticipant.country}
-          </Label>
+          </span>
         </div>
       )}
     </div>

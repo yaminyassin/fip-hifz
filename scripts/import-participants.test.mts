@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Firestore } from "firebase-admin/firestore";
 import { Timestamp } from "firebase/firestore";
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vite-plus/test";
 import { buildExampleEvaluationConfig } from "../src/evaluation/exampleConfigSeed";
 import type { EventEvaluationConfigV2 } from "../src/evaluation/types";
 import {
@@ -682,6 +682,24 @@ describe("spreadsheet and collision planning", () => {
         scope: "file",
         message: expect.stringContaining("estimated atomic commit size"),
       }),
+    ]);
+  });
+
+  test("counts a photo as a write of its own in the atomic limit", async () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({
+      ...validRow({
+        [CSV_COLUMNS.firstName]: `With Photo ${index + 1}`,
+        [CSV_COLUMNS.lastName]: "",
+        [CSV_COLUMNS.photo]: "photo.jpg",
+      }),
+      rowNumber: index + 2,
+    }));
+    const plan = (count: number) =>
+      buildImportPlan(rows(count), config, "/tmp/participants.csv", async () => Buffer.alloc(3), "demo-2026");
+
+    expect((await plan(250)).issues).toEqual([]);
+    expect((await plan(251)).issues).toEqual([
+      expect.objectContaining({ scope: "file", message: expect.stringContaining("needs 502 writes") }),
     ]);
   });
 

@@ -1,12 +1,18 @@
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/shadcn/button";
-import { createEvent } from "@/services/eventProvisioning";
+import { createEvent, type CreateEventParams } from "@/services/eventProvisioning";
+import { slugifyEventId } from "@/lib/slugifyEventId";
+import { describeError } from "@/lib/describeError";
 import { NOTIFY_KEYS, notifyError, notifySuccess } from "@/lib/notify";
 import { useConfigEditor } from "./useConfigEditor";
+import { registerConfigEditorTranslations } from "@/locales/loadConfigEditorTranslations";
 import { CategoriesSection, QuestionTypesSection, ScoringSection } from "./sections";
 import { AdjustmentsSection, OverrideRulesSection } from "./rulesSections";
 import { TextField } from "./fields";
+
+registerConfigEditorTranslations();
 
 type Step = "identity" | "scoring" | "questionTypes" | "categories" | "rules" | "adjustments";
 
@@ -20,13 +26,8 @@ const STEPS: Step[] = [
 ];
 
 /**
- * Creates a new event AND its evaluation config in one atomic commit.
- *
- * This replaces EventSelector's old create path, which wrote only the event
- * document and its password. That produced an event with no evaluation
- * descriptor — permanently fail-closed, with no way to repair it from inside
- * the app. There is deliberately no "create now, configure later": an event
- * without a config is not a usable event.
+ * Creates an event and its config in one commit. An event without a config
+ * cannot be used, so there is no "configure later".
  */
 export function CreateEventWizard({
   onCreated,
@@ -40,7 +41,6 @@ export function CreateEventWizard({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [password, setPassword] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
 
   const eventId = slugifyEventId(name);
   const editor = useConfigEditor(undefined, `${eventId || "event"}-v1`);
@@ -48,34 +48,36 @@ export function CreateEventWizard({
 
   const identityComplete =
     eventId.length > 0 && name.trim().length > 0 && password.length > 0;
-  const canCreate = identityComplete && editor.canPublish && !isCreating;
 
-  async function handleCreate() {
-    if (!canCreate) return;
-    setIsCreating(true);
-    try {
-      await createEvent({
-        eventId,
-        name: name.trim(),
-        description: description.trim(),
-        eventPassword: password,
-        draft: { ...draft, configVersion: `${eventId}-v1` },
-      });
+  const create = useMutation({
+    mutationFn: (event: CreateEventParams) => createEvent(event),
+    // Creating is not idempotent: a retry after a lost response would report
+    // "already exists" for the event it just created.
+    retry: false,
+    onSuccess: (_config, event) => {
       notifySuccess({
         key: NOTIFY_KEYS.configPublish,
-        title: t("configEditor.create.success", { name: name.trim() }),
+        title: t("configEditor.create.success", { name: event.name }),
       });
-      onCreated(eventId);
-    } catch (error) {
+      onCreated(event.eventId);
+    },
+    onError: (error) => {
       notifyError({
         key: NOTIFY_KEYS.configPublish,
         title: t("configEditor.create.failed"),
-        description: error instanceof Error ? error.message : String(error),
+        description: describeError(error, t),
       });
-    } finally {
-      setIsCreating(false);
-    }
-  }
+    },
+  });
+
+  const handleCreate = () =>
+    create.mutate({
+      eventId,
+      name: name.trim(),
+      description: description.trim(),
+      eventPassword: password,
+      draft: { ...draft, configVersion: `${eventId}-v1` },
+    });
 
   return (
     <div className="flex flex-col gap-4" data-testid="create-event-wizard">
@@ -93,10 +95,10 @@ export function CreateEventWizard({
           <Button
             size="sm"
             data-testid="create-event-submit"
-            disabled={!canCreate}
-            onClick={() => void handleCreate()}
+            disabled={!identityComplete || !editor.canPublish || create.isPending}
+            onClick={handleCreate}
           >
-            {isCreating
+            {create.isPending
               ? t("configEditor.create.creating")
               : t("configEditor.create.action")}
           </Button>
@@ -185,19 +187,4 @@ export function CreateEventWizard({
       ) : null}
     </div>
   );
-}
-
-/**
- * Firestore document ids may not contain "/" and must be non-empty; the app
- * also uses the id in URLs. Mirrors the shape of the existing live event ids
- * (e.g. "ahlul-quran-international-competition---mozambique").
- */
-export function slugifyEventId(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 100);
 }

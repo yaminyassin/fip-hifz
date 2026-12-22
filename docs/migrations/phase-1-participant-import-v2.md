@@ -67,7 +67,7 @@ parentsName: "", phoneNum: "", email: "",
 assignedQuestions: [], activeQuestion: 0
 ```
 
-`photo` is present only when successfully encoded. Applied documents also receive server-generated `createdAt` and `updatedAt` timestamps.
+`photo` is present in the plan only when successfully encoded. It is written to `events/{eventId}/participantPhotos/{participantId}` in the same atomic batch, and the participant document gets `hasPhoto`. Applied documents also receive server-generated `createdAt` and `updatedAt` timestamps.
 
 ## Validation and zero-write guarantee
 
@@ -120,7 +120,7 @@ Pure tests cover:
 An emulator-backed test provisions or reuses a verified V2 event and proves:
 
 - a valid three-row dry-run leaves the collection unchanged;
-- the same input with `--apply` creates three canonical participant documents with server timestamps, raw photo base64 where supplied, and inactive/unassigned defaults;
+- the same input with `--apply` creates three canonical participant documents with server timestamps, `hasPhoto` with the raw photo base64 in `participantPhotos` where supplied, and inactive/unassigned defaults;
 - a mixed valid/invalid multi-row input exits non-zero and leaves the participants collection unchanged;
 - an existing-ID collision exits non-zero and creates none of the other planned participants.
 

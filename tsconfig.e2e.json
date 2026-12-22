@@ -20,5 +20,5 @@
 
     "types": ["node"]
   },
-  "include": ["e2e", "playwright.config.ts", "scripts/*.mts"]
+  "include": ["e2e", "firestore-rules", "playwright.config.ts", "scripts/*.mts", "scripts/data/*.ts"]
 }

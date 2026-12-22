@@ -14,28 +14,17 @@ import {
 } from "./types";
 
 /**
- * Config loading seam, per docs/migrations/phase-1-greenfield.md section 1
- * ("Config storage model"). Pure orchestration over caller-supplied readers
- * so it can be exercised against the Firestore emulator (real reader) or
- * in-memory fixtures (fake reader) without this module importing the
- * Firebase SDK itself.
- *
- * Greenfield rule: there is no fallback of any kind. An event with a
- * missing/malformed descriptor, or whose `configPath` document is
- * missing/unreadable/invalid, or whose stamped fields don't match the
- * descriptor, always fails closed. This module has no notion of participant
- * categories at all — "never fall back to category 'A'" holds trivially
- * because there is nothing here that could produce a category.
+ * Loads an event's config through readers supplied by the caller: from
+ * Firestore, or from memory in tests and before publishing. Whatever is
+ * missing, invalid or different from what the event document says fails closed;
+ * there is no default.
  */
 
 export interface EvaluationConfigReaders {
-  /** Resolves the event document's raw data, or `undefined` if the event
-   * document does not exist. */
-  getEventDocument: () => Promise<unknown | undefined>;
-  /** Resolves the document at `configPath`, or `undefined` if it is missing
-   * or unreadable (the caller must catch and swallow read errors into
-   * `undefined`). */
-  getConfigDocument: (configPath: string) => Promise<unknown | undefined>;
+  /** `undefined` when the event does not exist. */
+  getEventDocument: () => Promise<unknown>;
+  /** `undefined` when the config is missing or cannot be read. */
+  getConfigDocument: (configPath: string) => Promise<unknown>;
 }
 
 export type LoadEvaluationConfigResult =
@@ -53,8 +42,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Structural validation of the descriptor shape only (not the config it
- * points to). A malformed or absent descriptor always fails closed. */
 function parseDescriptor(
   eventDoc: unknown
 ): EventEvaluationDescriptorV2 | null {
@@ -89,15 +76,6 @@ function parseDescriptor(
   return evaluation as unknown as EventEvaluationDescriptorV2;
 }
 
-/**
- * Loads and validates one event's evaluation config: resolve the event
- * document, require a valid descriptor, load `configPath`, validate at the
- * boundary, verify schema/config version/hash/fingerprint/algorithmVersion
- * against the descriptor (including that `algorithmVersion === descriptor.mode`),
- * and fail closed on any mismatch. There is no fallback config and no
- * allowlist — a missing or unreadable `configPath` document always fails
- * closed.
- */
 export async function loadEvaluationConfig(
   eventId: string,
   readers: EvaluationConfigReaders

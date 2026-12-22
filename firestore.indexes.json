@@ -1,4 +1,7 @@
 {
   "indexes": [],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "participants", "fieldPath": "photo", "indexes": [] },
+    { "collectionGroup": "participantPhotos", "fieldPath": "photo", "indexes": [] }
+  ]
 }

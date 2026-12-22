@@ -22,7 +22,6 @@ type ActionType = {
     REMOVE_TOAST: "REMOVE_TOAST"
 }
 
-
 let count = 0
 
 function genId() {
@@ -89,8 +88,6 @@ export const reducer = (state: State, action: Action): State => {
         case "DISMISS_TOAST": {
             const { toastId } = action
 
-            // ! Side effects ! - This could be extracted into a dismissToast() action,
-            // but I'll keep it here for simplicity
             if (toastId) {
                 addToRemoveQueue(toastId)
             } else {
@@ -125,15 +122,20 @@ export const reducer = (state: State, action: Action): State => {
     }
 }
 
-const listeners: Array<(state: State) => void> = []
+const listeners = new Set<() => void>()
 
 let memoryState: State = { toasts: [] }
 
 function dispatch(action: Action) {
     memoryState = reducer(memoryState, action)
-    listeners.forEach((listener) => {
-        listener(memoryState)
-    })
+    listeners.forEach((listener) => listener())
+}
+
+function subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => {
+        listeners.delete(listener)
+    }
 }
 
 type Toast = Omit<ToasterToast, "id">
@@ -167,18 +169,13 @@ function toast({ ...props }: Toast) {
     }
 }
 
-function useToast() {
-    const [state, setState] = React.useState<State>(memoryState)
+/** False once a toast was dismissed, timed out, or was pushed out by another. */
+function isToastOpen(toastId: string): boolean {
+    return memoryState.toasts.some((t) => t.id === toastId && t.open)
+}
 
-    React.useEffect(() => {
-        listeners.push(setState)
-        return () => {
-            const index = listeners.indexOf(setState)
-            if (index > -1) {
-                listeners.splice(index, 1)
-            }
-        }
-    }, [state])
+function useToast() {
+    const state = React.useSyncExternalStore(subscribe, () => memoryState)
 
     return {
         ...state,
@@ -187,4 +184,4 @@ function useToast() {
     }
 }
 
-export { useToast, toast } 
+export { useToast, toast, isToastOpen }

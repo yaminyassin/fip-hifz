@@ -12,7 +12,8 @@
     "publishing": "Publishing…",
     "checking": "Checking…",
     "valid": "Configuration is valid.",
-    "validationTitle": "{{count}} problem(s) to fix before publishing",
+    "validationTitle_one": "{{count}} problem to fix before publishing",
+    "validationTitle_other": "{{count}} problems to fix before publishing",
     "insecureContext": "This page is not running in a secure context, so configuration hashes cannot be computed. Open the app over https or on localhost.",
     "steps": {
       "identity": "Event details",
@@ -132,7 +133,8 @@
       "description": "Once frozen, this event's configuration can never be changed again — not even from here. Do this when the competition is about to begin.",
       "action": "Freeze configuration",
       "done": "Configuration frozen",
-      "failed": "Could not freeze the configuration"
+      "failed": "Could not freeze the configuration",
+      "confirm": "Freeze the configuration? This cannot be undone."
     },
     "create": {
       "title": "Create event",
@@ -148,7 +150,8 @@
       "cancel": "Cancel",
       "success": "Created {{name}}",
       "failed": "Could not create the event"
-    }
+    },
+    "outdated": "Someone else has published a new configuration since you started editing, so these edits can no longer be published. Discard them to continue with the new one."
   },
   "admin": {
     "tabs": {

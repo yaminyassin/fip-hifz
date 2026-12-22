@@ -1,19 +1,13 @@
-import { readFileSync } from "fs";
+import { globSync, readFileSync } from "fs";
 import path from "path";
 import { createInstance } from "i18next";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import translationEN from "./en/translation.json";
 import translationPT from "./pt/translation.json";
 
 /**
- * Structural guards on the translation files.
- *
- * The duplicate-key case is here because it actually happened and was invisible
- * everywhere except a browser: configEditor.json defined "add" twice inside
- * questionTypes — once for the "Add question type" button, once for the "Add
- * points" operation label. JSON.parse silently keeps the last, tsc has nothing
- * to check, and every test passed. The bug only surfaced as a button in the UI
- * with the wrong words on it.
+ * A duplicate key is silent, because JSON.parse keeps the last one. It once put
+ * the wrong words on a button.
  */
 
 const LOCALE_FILES = [
@@ -23,14 +17,12 @@ const LOCALE_FILES = [
   "pt/configEditor.json",
 ];
 
-/** Walks the raw JSON text and reports any object that defines a key twice. */
 function findDuplicateKeys(json: string): string[] {
   const duplicates: string[] = [];
   const pathStack: string[] = [];
   const seenStack: Array<Set<string>> = [];
 
-  // A hand-rolled scan, because every JSON parser in the ecosystem discards
-  // duplicates before we could see them.
+  // JSON parsers drop duplicates, so this scans the text itself.
   let index = 0;
   let pendingKey: string | null = null;
 
@@ -90,6 +82,38 @@ function findDuplicateKeys(json: string): string[] {
 
   return duplicates;
 }
+
+function leafKeys(node: object, prefix = ""): string[] {
+  return Object.entries(node).flatMap(([key, value]) =>
+    typeof value === "object" && value !== null
+      ? leafKeys(value as object, `${prefix}${key}.`)
+      : [prefix + key]
+  );
+}
+
+describe("every text on screen is translated", () => {
+  // Only literal keys can be found this way, not t(`steps.${step}`).
+  const source = path.resolve(__dirname, "..");
+  const usedKeys = new Set(
+    globSync("**/*.{ts,tsx}", { cwd: source, exclude: ["**/*.test.*"] }).flatMap((file) =>
+      [...readFileSync(path.join(source, file), "utf8").matchAll(/\bt\(\s*["']([\w.]+)["']/g)].map(
+        ([, key]) => key
+      )
+    )
+  );
+
+  it.each(["en", "pt"])("%s has every key the code asks for", (language) => {
+    const defined = new Set(
+      LOCALE_FILES.filter((file) => file.startsWith(`${language}/`)).flatMap((file) =>
+        leafKeys(JSON.parse(readFileSync(path.resolve(__dirname, file), "utf8")) as object)
+      )
+    );
+    expect(usedKeys.size).toBeGreaterThan(200);
+    expect(
+      [...usedKeys].filter((key) => !defined.has(key) && !defined.has(`${key}_other`))
+    ).toEqual([]);
+  });
+});
 
 describe("translation files are structurally sound", () => {
   for (const file of LOCALE_FILES) {

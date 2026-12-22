@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { buildAhlulQuranMozambiqueConfig } from "../src/evaluation/ahlulQuranMozambiqueSeed";
 import { getFlagForCountry } from "../src/lib/countryUtils";
@@ -18,10 +18,9 @@ import {
 const AT = Timestamp.fromDate(new Date("2026-01-01T00:00:00.000Z"));
 
 /**
- * The real roster is gitignored (it lists children by name and age, and this
- * repository is public), so these checks run against the committed example in
- * a fresh clone and against the real sheet on a machine that has it. The rules
- * being enforced are the same either way — only the data differs.
+ * The real roster lists children, so it is not in this public repository. A
+ * fresh clone checks the example, a machine that has the real sheet checks
+ * that.
  */
 function rosterContract(
   label: string,
@@ -108,8 +107,7 @@ describe.skipIf(!hasRealRoster)("real Mozambique sheet", () => {
       return acc;
     }, {});
     expect(counts).toEqual({ A2: 5, B1: 2, B2: 4, C1: 1, C2: 4, D: 14 });
-    // A1 (Juz Amma) exists in the config but has no semi-finalists on this
-    // sheet. That is not an error — it is the sheet.
+    // Nobody on the sheet is in A1 (Juz Amma).
     expect(counts.A1).toBeUndefined();
   });
 });

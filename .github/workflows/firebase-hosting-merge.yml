@@ -5,7 +5,6 @@ on:
       - main
 
 jobs:
-  # Nothing ships unless typecheck, lint, unit, rules, and e2e all pass.
   quality:
     uses: ./.github/workflows/ci.yml
 
@@ -21,23 +20,17 @@ jobs:
       VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
       VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version-file: .node-version
           cache: npm
 
       - run: npm ci && npm run build
 
-      # action-hosting-deploy below deploys HOSTING ONLY — it never touches
-      # Firestore. Without this step the ruleset in firestore.rules is never
-      # shipped, which is how the expired allow-all default survived in
-      # production long enough to deny every client request.
-      #
-      # Rules go out BEFORE hosting: the new rules are backward-compatible
-      # with the currently-deployed app, whereas a new app against the old
-      # (expired, deny-everything) rules is not.
+      # The hosting action below deploys no rules. They go first: new rules work
+      # with the app that is still online, but a new app may not with old rules.
       #
       # Requires the service account to hold firebaserules.releases.create
       # and datastore.indexAdmin.

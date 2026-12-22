@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
+  deleteField: vi.fn(() => "delete-field"),
   getDocs: vi.fn(),
   query: vi.fn((collectionRef, ...constraints) => ({ collectionRef, constraints })),
   runTransaction: vi.fn(),
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   writeBatch: vi.fn(),
 }));
 
-vi.mock("@/main", () => ({ firestore: { name: "test-firestore" } }));
+vi.mock("@/lib/firebase", () => ({ firestore: { name: "test-firestore" } }));
 vi.mock("@/services/evaluationScores", () => ({
   EVALUATION_SCORES_COLLECTION: "evaluationScores",
   JURY_EVALUATION_INPUTS_COLLECTION: "juryEvaluationInputs",
@@ -17,6 +18,7 @@ vi.mock("@/services/evaluationScores", () => ({
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, path) => ({ path })),
   deleteDoc: vi.fn(),
+  deleteField: mocks.deleteField,
   doc: vi.fn((collectionRef, id) => ({ path: `${collectionRef.path}/${id}` })),
   getDocs: mocks.getDocs,
   query: mocks.query,
@@ -144,5 +146,125 @@ describe("participant writes", () => {
       updateParticipant("demo-2026", "amina_rahman", { ...participant, category: "CAT_M" })
     ).rejects.toThrow("Category cannot be changed");
     expect(transaction.update).not.toHaveBeenCalled();
+  });
+
+  it("stores a non-empty photo in participantPhotos and sets hasPhoto without inline photo on create", async () => {
+    const transaction = {
+      get: vi.fn().mockResolvedValue({ exists: () => false }),
+      set: vi.fn(),
+    };
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+
+    await expect(
+      createParticipant("demo-2026", { ...participant, photo: "QUFBQQ==" })
+    ).resolves.toBe("amina_rahman");
+
+    expect(transaction.set).toHaveBeenCalledTimes(2);
+    expect(transaction.set).toHaveBeenNthCalledWith(
+      1,
+      { path: "events/demo-2026/participants/amina_rahman" },
+      expect.objectContaining({ hasPhoto: true })
+    );
+    expect(transaction.set.mock.calls[0][1]).not.toHaveProperty("photo");
+    expect(transaction.set).toHaveBeenNthCalledWith(
+      2,
+      { path: "events/demo-2026/participantPhotos/amina_rahman" },
+      { photo: "QUFBQQ==", updatedAt: "server-timestamp" }
+    );
+  });
+
+  it("moves a legacy inline photo to participantPhotos and clears inline photo on update", async () => {
+    const transaction = {
+      get: vi.fn().mockResolvedValue({
+        exists: () => true,
+        data: () => ({ ...participant, photo: "OLD_INLINE" }),
+      }),
+      set: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+
+    await updateParticipant("demo-2026", "amina_rahman", {
+      ...participant,
+      photo: "NEW_PHOTO",
+    });
+
+    expect(transaction.set).toHaveBeenCalledWith(
+      { path: "events/demo-2026/participantPhotos/amina_rahman" },
+      { photo: "NEW_PHOTO", updatedAt: "server-timestamp" }
+    );
+    expect(transaction.update).toHaveBeenCalledWith(
+      { path: "events/demo-2026/participants/amina_rahman" },
+      expect.objectContaining({ hasPhoto: true, photo: "delete-field" })
+    );
+  });
+
+  it("deletes participantPhotos and clears hasPhoto when removing a photo", async () => {
+    const transaction = {
+      get: vi.fn().mockResolvedValue({
+        exists: () => true,
+        data: () => ({ ...participant, hasPhoto: true }),
+      }),
+      set: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+
+    await updateParticipant("demo-2026", "amina_rahman", {
+      ...participant,
+      photo: "",
+    });
+
+    expect(transaction.delete).toHaveBeenCalledWith({
+      path: "events/demo-2026/participantPhotos/amina_rahman",
+    });
+    expect(transaction.update).toHaveBeenCalledWith(
+      { path: "events/demo-2026/participants/amina_rahman" },
+      expect.objectContaining({ hasPhoto: false })
+    );
+  });
+
+  it("leaves participantPhotos untouched when photo is omitted on update", async () => {
+    const transaction = {
+      get: vi.fn().mockResolvedValue({
+        exists: () => true,
+        data: () => ({ ...participant, hasPhoto: true }),
+      }),
+      set: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+
+    const { photo: _omitted, ...detailsWithoutPhoto } = participant;
+    void _omitted;
+    await updateParticipant("demo-2026", "amina_rahman", detailsWithoutPhoto);
+
+    expect(transaction.set).not.toHaveBeenCalled();
+    expect(transaction.delete).not.toHaveBeenCalled();
+    expect(transaction.update).toHaveBeenCalledWith(
+      { path: "events/demo-2026/participants/amina_rahman" },
+      expect.not.objectContaining({ hasPhoto: expect.anything(), photo: expect.anything() })
+    );
+  });
+
+  it("deletes participantPhotos before deleting the participant document", async () => {
+    const batch = {
+      delete: vi.fn(),
+      commit: vi.fn().mockResolvedValue(undefined),
+    };
+    mocks.getDocs
+      .mockResolvedValueOnce({ docs: [] })
+      .mockResolvedValueOnce({ docs: [] });
+    mocks.writeBatch.mockReturnValue(batch);
+
+    await deleteParticipant("demo-2026", "amina_rahman");
+
+    expect(batch.delete.mock.calls.map(([ref]) => ref.path)).toEqual([
+      "events/demo-2026/participantPhotos/amina_rahman",
+      "events/demo-2026/participants/amina_rahman",
+    ]);
   });
 });

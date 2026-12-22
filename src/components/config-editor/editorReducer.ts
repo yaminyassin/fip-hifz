@@ -9,21 +9,16 @@ import type {
 } from "@/evaluation/types";
 
 /**
- * Pure state transitions for the config editor.
- *
- * The rule this file enforces: DERIVED FIELDS ARE NEVER TYPED. `order`,
- * `inputCount`, `questionCount`, and `questionSlots[].questionNumber` are all
- * recomputed from structure on every change. The organizer edits the things
- * that carry meaning — weights, caps, page ranges — and the bookkeeping that
- * has to agree with them is maintained here, where it cannot drift.
- *
- * Kept separate from the React hook so the transitions are directly testable
- * without rendering anything.
+ * The state transitions of the config editor. Derived fields are never typed:
+ * `order`, `inputCount`, `questionCount` and `questionSlots[].questionNumber`
+ * are recomputed on every change, so they cannot drift.
  */
 
 let idCounter = 0;
-/** Ids for newly-added rows. Config ids are stable identifiers, not display
- * text, so they are generated rather than derived from a (mutable) label. */
+/**
+ * An id is stable and a label is not, so a new row's id does not come from its
+ * label.
+ */
 function freshId(prefix: string): string {
   idCounter += 1;
   return `${prefix}_${idCounter}`;
@@ -88,9 +83,6 @@ export type EditorAction =
   | { type: "setRule"; ruleId: string; patch: Partial<QuestionOverrideRule> }
   | { type: "replaceDraft"; draft: ConfigDraft };
 
-// ---------- derived-field maintenance ----------
-
-/** Renumbers `order` by current position so it always matches display order. */
 function renumber<T extends { order: number }>(items: T[]): T[] {
   return items.map((item, index) => ({ ...item, order: index + 1 }));
 }
@@ -101,7 +93,6 @@ function reindexInputs(
   return renumber([...inputs]);
 }
 
-/** questionCount is the slot count, and slot numbers are 1..n by position. */
 function normalizeCategory(
   category: EventCategoryDefinition
 ): EventCategoryDefinition {
@@ -165,8 +156,6 @@ function withAdjustments(
   };
 }
 
-// ---------- factories ----------
-
 function newSlot(questionNumber: number): CategoryQuestionSlot {
   return {
     questionNumber,
@@ -188,8 +177,6 @@ function newInput(order: number): EvaluationInputDefinition {
   };
 }
 
-// ---------- reducer ----------
-
 export function editorReducer(
   draft: ConfigDraft,
   action: EditorAction
@@ -203,8 +190,6 @@ export function editorReducer(
 
     case "setScoring":
       return { ...draft, scoring: { ...draft.scoring, ...action.patch } };
-
-    // ---- categories ----
 
     case "addCategory": {
       const id = freshId("CAT");
@@ -251,9 +236,8 @@ export function editorReducer(
     case "setCategoryQuestionCount": {
       const category = draft.categories[action.categoryId];
       if (!category) return draft;
-      // Guard rails, not validation: the validator owns the real bounds, but
-      // a NaN or negative count here would produce a broken slot array before
-      // validation ever ran.
+      // Not validation, which comes later: NaN or a negative number would break
+      // the slots before that.
       const count = Math.max(1, Math.min(50, Math.floor(action.count) || 1));
       const slots = [...category.questionSlots];
       while (slots.length < count) slots.push(newSlot(slots.length + 1));
@@ -294,8 +278,6 @@ export function editorReducer(
       });
     }
 
-    // ---- question types ----
-
     case "addQuestionType": {
       const id = freshId("qt");
       const order = Object.keys(draft.questionTypes).length + 1;
@@ -331,9 +313,8 @@ export function editorReducer(
     case "setQuestionTypeOperation": {
       const qt = draft.questionTypes[action.questionTypeId];
       if (!qt) return draft;
-      // The cap field's NAME depends on the operation, so switching operation
-      // has to move the value across rather than leave both keys present —
-      // the validator rejects unknown keys.
+      // The name of the cap field depends on the operation, and the validator
+      // rejects the other one.
       const cap =
         qt.operation === "subtract"
           ? qt.perSectionDeductionCap
@@ -405,8 +386,6 @@ export function editorReducer(
         } as QuestionTypeDefinition,
       });
     }
-
-    // ---- participant adjustments ----
 
     case "addAdjustment": {
       const id = freshId("adj");
@@ -515,8 +494,6 @@ export function editorReducer(
       });
     }
 
-    // ---- override rules ----
-
     case "addRule": {
       const questionTypeId = Object.keys(draft.questionTypes)[0];
       const inputId = questionTypeId
@@ -564,9 +541,8 @@ export function editorReducer(
 }
 
 /**
- * Applies a patch to an input, keeping the role/weight union honest: a
- * `scored` input carries perInputWeight and an `informational` one must not,
- * because the validator rejects unknown keys.
+ * A `scored` input has a perInputWeight and an `informational` one must not:
+ * the validator rejects unknown keys.
  */
 function applyInputPatch(
   input: EvaluationInputDefinition,

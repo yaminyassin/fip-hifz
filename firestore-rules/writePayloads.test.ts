@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeEach, describe, it } from "vite-plus/test";
 import { assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import {
   addDoc,
@@ -29,10 +29,8 @@ afterAll(teardownTestEnv);
 beforeEach(clearData);
 
 /**
- * These are the app's REAL write payloads, replayed verbatim against the
- * ruleset. If a rule is too strict, it breaks here rather than in production.
- * This is the group that protects against reproducing the outage the expired
- * allow-all ruleset caused.
+ * The payloads the app really writes: a rule that is too strict fails here
+ * instead of in production.
  */
 
 describe("participants — real app payloads", () => {
@@ -65,7 +63,7 @@ describe("participants — real app payloads", () => {
     const ref = doc(client, "events", EVENT_ID, "participants", "legacy-person");
     // ParticipantStatusTable.tsx: {isActive, isDone}
     await assertSucceeds(updateDoc(ref, { isActive: true, isDone: false }));
-    // updateParticipantQuestions.ts
+    // questionDraw.ts assignQuestions
     await assertSucceeds(
       updateDoc(ref, { assignedQuestions: [10, 20], activeQuestion: 10 })
     );
@@ -107,6 +105,52 @@ describe("participants — real app payloads", () => {
     await assertSucceeds(
       deleteDoc(doc(client, "events", EVENT_ID, "participants", PARTICIPANT_ID))
     );
+  });
+
+  it("accepts hasPhoto boolean and rejects wrong-typed hasPhoto", async () => {
+    await seedEvent();
+    const client = await db();
+    const ref = doc(client, "events", EVENT_ID, "participants", "photo-flag");
+    await assertSucceeds(setDoc(ref, { ...participantDoc, hasPhoto: true }));
+    await assertSucceeds(updateDoc(ref, { hasPhoto: false }));
+    await assertFails(updateDoc(ref, { hasPhoto: "yes" }));
+  });
+});
+
+describe("participantPhotos — external photo storage rules", () => {
+  it("accepts create, update, and delete with valid shape", async () => {
+    await seedEvent();
+    const client = await db();
+    const ref = doc(
+      client,
+      "events",
+      EVENT_ID,
+      "participantPhotos",
+      PARTICIPANT_ID
+    );
+    await assertSucceeds(
+      setDoc(ref, { photo: "QUFBQQ==", updatedAt: serverTimestamp() })
+    );
+    await assertSucceeds(
+      updateDoc(ref, { photo: "QkJCQg==", updatedAt: serverTimestamp() })
+    );
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  it("rejects empty photo, wrong types, and injected fields", async () => {
+    await seedEvent();
+    const client = await db();
+    const ref = doc(
+      client,
+      "events",
+      EVENT_ID,
+      "participantPhotos",
+      PARTICIPANT_ID
+    );
+    await assertFails(setDoc(ref, { photo: "" }));
+    await assertFails(setDoc(ref, { photo: 12345 }));
+    await assertFails(setDoc(ref, { photo: "QUFBQQ==", updatedAt: "now" }));
+    await assertFails(setDoc(ref, { photo: "QUFBQQ==", extra: true }));
   });
 });
 

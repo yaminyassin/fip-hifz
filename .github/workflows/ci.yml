@@ -1,53 +1,52 @@
 name: CI
 
 on:
+  # Pushes to main are checked by the deploy workflow, which calls this one.
   push:
-    branches: [main, "feature/**"]
+    branches: ["feature/**"]
   pull_request:
-  # Lets the deploy workflow require this job before shipping anything.
   workflow_call:
+
+# A new push to a pull request makes the run for the previous one pointless.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version-file: .node-version
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
+
+      # Both are fixed by the versions in the lockfile.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/firebase/emulators
+          key: browsers-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - run: npm ci
 
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
 
-      - name: Typecheck
-        run: npx tsc -b
+      # The same command as on a developer's machine: lint and type-check, unit
+      # tests, the real firestore.rules against every write payload the app
+      # makes, and the browser tests against the production build and ruleset.
+      # All run at the same time, and all run to the end when one fails.
+      - run: npm run validate
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Unit tests
-        run: npm run test:unit
-
-      # Runs the real firestore.rules against every write payload the app
-      # makes. Must pass before the e2e suite, which also now runs under the
-      # production ruleset — a rules regression should fail here, with a
-      # precise message, rather than as an opaque PERMISSION_DENIED in a
-      # browser test.
-      - name: Rules tests (Firestore emulator)
-        run: npm run test:rules:emulator
-
-      - name: E2E tests (Firestore emulator, production ruleset)
-        run: npm run test:e2e:emulator
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
