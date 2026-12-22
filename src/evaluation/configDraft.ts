@@ -3,14 +3,8 @@ import { computeConfigContentHash, computeScoringFingerprint } from "./configHas
 import type { EventEvaluationConfigV2 } from "./types";
 
 /**
- * A config as the ORGANIZER edits it: everything a human authors, and nothing
- * that is derived. The two hashes and `provisionedAt` are stamped by
- * `stampDraft` at publish time — never typed, never carried through the editor
- * state, and never trusted from an input.
- *
- * This is the type the config editor's reducer holds. Keeping the derived
- * fields out of it makes it structurally impossible for the UI to publish a
- * config whose hashes disagree with its contents.
+ * A config without the fields that `stampDraft` derives when it is published,
+ * so the editor cannot publish hashes that do not match the content.
  */
 export type ConfigDraft = Omit<
   EventEvaluationConfigV2,
@@ -18,11 +12,8 @@ export type ConfigDraft = Omit<
 >;
 
 /**
- * Derives both hashes and returns a complete, publishable config.
- *
- * Order matters: `scoringFingerprint` is itself one of the fields hashed into
- * `contentHash`, so it must be computed first. Doing this in one place is what
- * guarantees the two can never disagree.
+ * `scoringFingerprint` is one of the fields in `contentHash`, so it comes
+ * first.
  */
 export async function stampDraft(
   draft: ConfigDraft,
@@ -34,7 +25,6 @@ export async function stampDraft(
   return { ...withoutHash, contentHash, provisionedAt };
 }
 
-/** Strips the derived fields so a published config can be edited again. */
 export function draftFromConfig(config: EventEvaluationConfigV2): ConfigDraft {
   const {
     contentHash: _contentHash,
@@ -49,11 +39,8 @@ export function draftFromConfig(config: EventEvaluationConfigV2): ConfigDraft {
 }
 
 /**
- * The starting point for a brand-new event: structurally valid defaults, but
- * deliberately NOT publishable — no categories and no question types, so
- * `validateEvaluationConfig` rejects it until the organizer has actually
- * defined the competition. An empty editor that silently publishes an
- * unscoreable event is the failure mode this avoids.
+ * Has no categories and no question types, so it cannot be published before the
+ * organizer has defined them.
  */
 export function emptyDraft(configVersion: string): ConfigDraft {
   return {
@@ -76,13 +63,10 @@ export function emptyDraft(configVersion: string): ConfigDraft {
 }
 
 /**
- * `crypto.subtle` is undefined outside a secure context. A laptop serving the
- * app over plain http on a venue LAN (http://192.168.x.x) is exactly that
- * case, and every hash-dependent path — publishing a config, deriving a score
- * document id — would throw an opaque TypeError there.
- *
- * Call this before offering the editor so the operator gets a cause, not a
- * crash. The right fix at a venue is to use localhost or serve over https.
+ * `crypto.subtle` is missing outside a secure context, for example when a
+ * laptop serves the app over plain http on a venue's network. Publishing and
+ * saving marks need it, so check before offering the editor. localhost and
+ * https are fine.
  */
 export function isSecureContextForHashing(): boolean {
   return (

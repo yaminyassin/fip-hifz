@@ -20,7 +20,6 @@ def scan_and_rename_quran_pages(folder_path: str, dry_run: bool = False) -> None
         folder_path: Path to the folder containing Quran page PNG files
         dry_run: If True, only show what would be renamed without actually doing it
     """
-    # Convert to Path object for easier manipulation
     folder = Path(folder_path)
     
     if not folder.exists():
@@ -31,7 +30,6 @@ def scan_and_rename_quran_pages(folder_path: str, dry_run: bool = False) -> None
         print(f"Error: '{folder_path}' is not a directory.")
         return
     
-    # Find all PNG files and extract page numbers
     png_files: List[Tuple[int, Path]] = []
     pattern = re.compile(r'^(\d+)\.png$')
     
@@ -47,7 +45,6 @@ def scan_and_rename_quran_pages(folder_path: str, dry_run: bool = False) -> None
         print("No PNG files with numeric names found in the folder.")
         return
     
-    # Sort by page number in descending order (largest first)
     png_files.sort(key=lambda x: x[0], reverse=True)
     
     print(f"Found {len(png_files)} PNG files to {'preview' if dry_run else 'rename'}.")
@@ -67,13 +64,11 @@ def scan_and_rename_quran_pages(folder_path: str, dry_run: bool = False) -> None
     print("Using two-step renaming process to avoid conflicts...")
     print("\nStep 1: Renaming files to temporary names...")
     
-    # Step 1: Rename all files to temporary names
     temp_mappings: List[Tuple[Path, Path, int]] = []  # (temp_path, original_path, new_page_number)
     failed_step1 = []
     
     for page_number, file_path in png_files:
         new_page_number = page_number + 1
-        # Create temporary filename with a unique suffix
         temp_filename = f"temp_{page_number}_{new_page_number}.png"
         temp_path = file_path.parent / temp_filename
         
@@ -92,7 +87,6 @@ def scan_and_rename_quran_pages(folder_path: str, dry_run: bool = False) -> None
     
     print("\nStep 2: Renaming temporary files to final names...")
     
-    # Step 2: Rename temporary files to final names
     success_count = 0
     failed_step2 = []
     

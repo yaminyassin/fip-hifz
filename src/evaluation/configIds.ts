@@ -8,35 +8,18 @@ import type {
 } from "./types";
 
 /**
- * Turns the editor's placeholder ids into meaningful ones, derived from the
- * labels the organizer actually typed.
+ * Gives generated ids like CAT_14 or input_12 a readable form, taken from the
+ * label, when a config is published. They end up in every score, in exports and
+ * in Firestore.
  *
- * The editor has to mint an id the moment a row is added, before any label
- * exists, so it uses a counter: CAT_14, qt_3, input_12. Those ids are not
- * private — `categoryId` is stamped into every score document, appears in the
- * jury header and in exports, and is what an operator sees when reading
- * Firestore. They are also session-dependent: the counter reflects how many
- * rows were added and removed while editing, so two organizers building the
- * same competition end up with different ids.
- *
- * So this runs once, at PUBLISH time, when the labels are known.
- *
- * THE SAFETY RULE: an id that has already been published is NEVER changed.
- * Score documents reference `categoryId`, and assignment hashes are computed
- * over the category id, so renaming a published id would orphan real data.
- * Only ids that still look generated AND are absent from the published config
- * are rewritten — which means, in practice, only ids no score can reference
- * yet.
+ * An id that was published before never changes: scores refer to it, and the
+ * assignment hash covers it.
  */
 
 /** Ids this module minted; anything else was chosen deliberately. */
 const GENERATED_ID = /^(CAT|qt|adj|input|rule)_\d+$/;
 
-/**
- * snake_case, matching the ids already in the wild (`hifdh`,
- * `judge_correction`, `overall_bonus`) rather than inventing a third
- * convention.
- */
+/** Like the existing ids, e.g. `judge_correction`. */
 export function slugifyConfigId(label: string): string {
   return label
     .normalize("NFD")
@@ -63,10 +46,7 @@ function uniqueId(base: string, taken: Set<string>): string {
   throw new Error(`unable to allocate a unique config id for "${base}"`);
 }
 
-/**
- * Decides the id for one entity. Returns the existing id unchanged when it is
- * published, deliberately chosen, or produces an empty slug.
- */
+/** The id stays when it was published or chosen by hand. */
 function resolveId(
   currentId: string,
   label: string,
@@ -79,8 +59,8 @@ function resolveId(
   }
   const slug = slugifyConfigId(label);
   if (slug === "") {
-    // A label of only punctuation or emoji. Keeping the placeholder is worse
-    // than nothing but better than an empty id, which the validator rejects.
+    // The label is only punctuation or emoji. The generated id is better than
+    // an empty one, which is invalid.
     taken.add(currentId);
     return currentId;
   }
@@ -108,8 +88,7 @@ export interface IdNormalizationResult {
 }
 
 /**
- * @param publishedIds every id present in the currently published config.
- *        Pass an empty set when creating a brand-new event.
+ * @param publishedIds the ids of the published config; empty for a new event.
  */
 export function normalizeGeneratedIds(
   draft: ConfigDraft,
@@ -117,7 +96,6 @@ export function normalizeGeneratedIds(
 ): IdNormalizationResult {
   const renamed = new Map<string, string>();
 
-  // ---- question types, and the inputs inside them ----
   const questionTypeIds = new Set<string>();
   // old questionTypeId -> (old inputId -> new inputId)
   const inputMaps = new Map<string, Map<string, string>>();
@@ -150,7 +128,6 @@ export function normalizeGeneratedIds(
     questionTypeRename.set(questionType.id, moved ?? questionType.id);
   }
 
-  // ---- categories ----
   const categoryIds = new Set<string>();
   const categories: Record<string, EventCategoryDefinition> = {};
   for (const category of Object.values(draft.categories).sort(
@@ -166,7 +143,6 @@ export function normalizeGeneratedIds(
     categories[id] = { ...category, id };
   }
 
-  // ---- participant adjustments, and their inputs ----
   const adjustmentIds = new Set<string>();
   const participantAdjustments: Record<string, ParticipantAdjustmentDefinition> = {};
   for (const adjustment of Object.values(draft.participantAdjustments).sort(
@@ -190,9 +166,8 @@ export function normalizeGeneratedIds(
     } as ParticipantAdjustmentDefinition;
   }
 
-  // ---- override rules, which REFERENCE the ids above ----
-  // Renaming a question type or input without rewriting these would produce a
-  // config that validates structurally but whose rules can never fire.
+  // The rules refer to the ids above. Unchanged they would be valid, but never
+  // fire.
   const ruleIds = new Set<string>();
   const overrideRules: QuestionOverrideRule[] = draft.overrideRules.map((rule) => {
     const conditions = rule.when.conditions.map((condition) => {
@@ -214,8 +189,7 @@ export function normalizeGeneratedIds(
       };
     }
 
-    // A rule's own id is never referenced by anything else, but a readable one
-    // is worth having in a validation message.
+    // Nothing refers to a rule's id, but validation messages show it.
     const id = resolveId(
       rule.id,
       `${conditions[0]?.input.inputId ?? "rule"}_${action.kind}`,
@@ -239,7 +213,6 @@ export function normalizeGeneratedIds(
   };
 }
 
-/** Every id in a config, for use as `publishedIds`. */
 export function collectConfigIds(
   config: Pick<
     ConfigDraft,

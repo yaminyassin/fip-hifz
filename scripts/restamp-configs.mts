@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env vpx
 /**
  * Re-stamps every event's evaluation config under the CURRENT hashing
  * algorithm, and migrates the score documents that were stamped under the old
@@ -26,11 +26,11 @@
  *
  * Dry-run by default. Usage:
  *   # emulator
- *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx tsx scripts/restamp-configs.mts
+ *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx vpx scripts/restamp-configs.mts
  *   # real project, inspect first
- *   GOOGLE_APPLICATION_CREDENTIALS=key.json npx tsx scripts/restamp-configs.mts --project fip-hifz
+ *   GOOGLE_APPLICATION_CREDENTIALS=key.json npx vpx scripts/restamp-configs.mts --project fip-hifz
  *   # then, only once the report looks right
- *   GOOGLE_APPLICATION_CREDENTIALS=key.json npx tsx scripts/restamp-configs.mts --project fip-hifz --apply
+ *   GOOGLE_APPLICATION_CREDENTIALS=key.json npx vpx scripts/restamp-configs.mts --project fip-hifz --apply
  *
  *   --event <id>   restrict to one event
  */
@@ -132,8 +132,7 @@ async function planEvent(db: Firestore, eventId: string): Promise<EventPlan> {
     };
   }
 
-  // provisionedAt is excluded from both hashes, so preserving the original is
-  // free — and rewriting it would destroy real provenance for no benefit.
+  // Not part of the hashes, so the original can stay.
   const restamped = await stampDraft(
     draftFromConfig(stored),
     stored.provisionedAt as unknown as Timestamp

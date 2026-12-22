@@ -8,77 +8,44 @@ import {
 } from "@/components/shadcn/table";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/shadcn/button";
-import { Eye, Loader2 } from "lucide-react";
-import { useState, useMemo } from "react";
-import { ScoreDetailsDialog } from "@/components/ui/ScoreDetailsDialog";
+import { Eye } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LazyBoundary } from "@/components/ui/LazyBoundary";
+import { Modal } from "@/components/ui/Modal";
+import { createLazyChunk, scheduleIdlePreload } from "@/lib/lazyChunk";
+import { countExpectedJuries } from "@/lib/participantScores";
 import type { ParticipantWithScores } from "@/hooks/useParticipants";
+import { groupBySchedule } from "@/lib/schedule";
+
+const scoreDetailsChunk = createLazyChunk(() =>
+  import("@/components/ui/ScoreDetailsDialog").then((m) => ({
+    default: m.ScoreDetailsDialog,
+  }))
+);
 
 interface ParticipantsTableProps {
   participants: ParticipantWithScores[];
-  isLoading?: boolean;
-  isFetching?: boolean;
-  /**
-   * How many juries are expected to contribute to each participant (the
-   * active jury members for the event). 0 means "unknown", and the column
-   * falls back to the bare count.
-   */
-  expectedJuryCount?: number;
+  activeJuryIds?: readonly string[];
 }
 
 export const ParticipantsTable = ({
   participants,
-  isLoading = false,
-  isFetching = false,
-  expectedJuryCount = 0,
+  activeJuryIds = [],
 }: ParticipantsTableProps) => {
   const { t } = useTranslation();
-  const [selectedParticipant, setSelectedParticipant] =
-    useState<ParticipantWithScores | null>(null);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  // Looked up on every render, so open details follow the live scores.
+  const detailsParticipant = participants.find(({ id }) => id === detailsId);
 
-  const handleOpenDetails = (participant: ParticipantWithScores) => {
-    setSelectedParticipant(participant);
-    setIsDetailsOpen(true);
-  };
+  useEffect(() => scheduleIdlePreload([scoreDetailsChunk]), []);
 
-  const handleCloseDetails = () => {
-    setIsDetailsOpen(false);
-    setSelectedParticipant(null);
-  };
+  const groupedParticipants = groupBySchedule(participants);
 
-  // Group participants by scheduled value (filtering is now done in parent)
-  const groupedParticipants = useMemo(() => {
-    const groups = new Map<string, ParticipantWithScores[]>();
-
-    participants.forEach((participant) => {
-      const scheduledValue = participant.scheduled || "Unscheduled";
-      if (!groups.has(scheduledValue)) {
-        groups.set(scheduledValue, []);
-      }
-      groups.get(scheduledValue)!.push(participant);
-    });
-
-    // Sort groups by scheduled value
-    const sortedGroups = Array.from(groups.entries()).sort(([a], [b]) => {
-      if (a === "Unscheduled") return 1;
-      if (b === "Unscheduled") return -1;
-      const numA = parseInt(a);
-      const numB = parseInt(b);
-      if (!isNaN(numA) && !isNaN(numB)) {
-        return numA - numB;
-      }
-      return a.localeCompare(b);
-    });
-
-    return sortedGroups;
-  }, [participants]);
-
-  // Render participant row
   const renderParticipantRow = (participant: ParticipantWithScores) => {
-    const juryCount = participant.juryIds?.length || 0;
-    // A jury that did not score every question is omitted from the average
-    // entirely (useParticipants.ts). Showing counted-of-expected is what makes
-    // that omission visible instead of silently shifting the ranking.
+    const juryCount = participant.juryIds.length;
+    const expectedJuryCount = countExpectedJuries(participant, activeJuryIds);
+    // A jury that did not score every question does not count towards the
+    // average. Showing how many did makes that visible.
     const juryCountIsShort = expectedJuryCount > 0 && juryCount < expectedJuryCount;
 
     return (
@@ -93,7 +60,7 @@ export const ParticipantsTable = ({
               className="ml-2 text-xs font-semibold text-red-600"
               title={participant.scoringError}
             >
-              ⚠ {t("participants.table.categoryError", "config error")}
+              ⚠ {t("participants.table.categoryError")}
             </span>
           )}
         </TableCell>
@@ -105,7 +72,7 @@ export const ParticipantsTable = ({
             : t("participants.table.statusPending")}
         </TableCell>
         <TableCell className="font-bold">
-          {participant.finalScore > 0
+          {participant.finalScore >= 0
             ? `${participant.finalScore.toFixed(2)} pts`
             : "-"}
         </TableCell>
@@ -136,7 +103,9 @@ export const ParticipantsTable = ({
             variant="outline"
             size="sm"
             className="flex items-center gap-1"
-            onClick={() => handleOpenDetails(participant)}
+            onMouseEnter={() => scoreDetailsChunk.preload()}
+            onFocus={() => scoreDetailsChunk.preload()}
+            onClick={() => setDetailsId(participant.id)}
             disabled={!participant.isDone || participant.finalScore < 0}
             aria-label={t("participants.actions.viewDetails")}
           >
@@ -148,29 +117,9 @@ export const ParticipantsTable = ({
     );
   };
 
-  // Use isLoading for initial load
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <Loader2
-          className="h-8 w-8 animate-spin text-primary"
-          aria-label={t("common.loading")}
-        />
-      </div>
-    );
-  }
-
   return (
     <>
       <div className="space-y-4">
-        {/* Loading indicator for refetches */}
-        {isFetching && !isLoading && (
-          <div className="absolute top-0 left-0 right-0 flex justify-center p-2 opacity-75">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-          </div>
-        )}
-
-        {/* Grouped Participants Tables */}
         <div className="space-y-6 relative">
           {groupedParticipants.length === 0 ? (
             <div className="border rounded-md">
@@ -208,7 +157,6 @@ export const ParticipantsTable = ({
           ) : (
             groupedParticipants.map(([scheduledValue, groupParticipants]) => (
               <div key={scheduledValue} className="space-y-2">
-                {/* Group Header */}
                 <div className="flex items-center space-x-2">
                   <h3 className="text-sm font-medium text-muted-foreground">
                     {t("admin.participants.scheduledGroup", {
@@ -224,7 +172,6 @@ export const ParticipantsTable = ({
                   </span>
                 </div>
 
-                {/* Group Table */}
                 <div className="border rounded-md overflow-x-auto">
                   <Table>
                     <TableHeader>
@@ -260,11 +207,44 @@ export const ParticipantsTable = ({
         </div>
       </div>
 
-      {selectedParticipant && (
-        <ScoreDetailsDialog
-          participant={selectedParticipant}
-          isOpen={isDetailsOpen}
-          onClose={handleCloseDetails}
+      {detailsParticipant && (
+        <LazyBoundary
+          resetKey={detailsParticipant.id}
+          onRetry={() => scoreDetailsChunk.reset()}
+          loadingFallback={null}
+          errorFallback={(retry) => (
+            <Modal
+              title={t("participants.actions.details")}
+              onClose={() => setDetailsId(null)}
+              className="max-w-md"
+            >
+              <div role="alert" className="space-y-4">
+                <p className="text-sm text-destructive">{t("common.chunkLoadError")}</p>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDetailsId(null)}
+                  >
+                    {t("common.close")}
+                  </Button>
+                  <Button type="button" size="sm" onClick={retry}>
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              </div>
+            </Modal>
+          )}
+          render={() => {
+            const Dialog = scoreDetailsChunk.Component;
+            return (
+              <Dialog
+                participant={detailsParticipant}
+                onClose={() => setDetailsId(null)}
+              />
+            );
+          }}
         />
       )}
     </>

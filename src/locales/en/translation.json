@@ -25,7 +25,12 @@
     "title": "Welcome to Hifz Competition",
     "subtitle": "A platform for managing Quran memorization competitions",
     "description": "A platform for managing Quran memorization competitions",
-    "getStarted": "Get Started"
+    "getStarted": "Get Started",
+    "dashboard": "Competition management dashboard",
+    "selectEvent": {
+      "title": "Competition Management System",
+      "description": "Select an event to access. Each event has its own secure access."
+    }
   },
   "jury": {
     "title": "Jury Evaluation",
@@ -98,7 +103,8 @@
       "participant_level_bonus": "Applied at participant level",
       "overall_bonus_description": "Overall fluency, melody & tone, eloquence, delivery & confidence",
       "deduction": "Deduction",
-      "contribution": "Contribution"
+      "contribution": "Contribution",
+      "informational": "Info"
     },
     "scoreSummary": {
       "title": "Score Summary",
@@ -115,7 +121,8 @@
       "decrease": "Decrease score",
       "increase": "Increase score",
       "anull_question": "Anull Question",
-      "retryLoad": "Retry"
+      "retryLoad": "Retry",
+      "finish": "Finish"
     },
     "selectQuestion": "Select Question",
     "currentQuestion": "Current Question",
@@ -154,9 +161,14 @@
       "finishBlockedDesc_other": "Questions {{questions}} have no saved score. Score them before concluding, or your evaluation will be left out of this participant's average.",
       "finishFailedDesc": "The evaluation could not be concluded. ({{reason}})",
       "finishBlockedDesc_one": "Question {{questions}} has no saved score. Score it before concluding, or your evaluation will be left out of this participant's average.",
-      "unknownCategory": "Category \"{{category}}\" is not defined in this event's evaluation rules."
+      "unknownCategory": "Category \"{{category}}\" is not defined in this event's evaluation rules.",
+      "questionWillBeVoided": "This question will be voided based on the current inputs.",
+      "rulesChangedTitle": "The scoring rules have changed",
+      "rulesChangedDesc": "Marks given under the previous rules no longer count. Please score this participant again."
     },
-    "questionBreakdown": "Per-Question Breakdown"
+    "questionBreakdown": "Per-Question Breakdown",
+    "yearsOld_one": "{{count}} year old",
+    "yearsOld_other": "{{count}} years old"
   },
   "randomizer": {
     "start": "Start",
@@ -188,7 +200,9 @@
       "retryGeneration": "Draw again",
       "questionsNotSaved_one": "Question {{questions}} is shown on screen but was not saved. Draw again before the recitation starts.",
       "unknownCategory": "Category \"{{category}}\" is not defined in this event's evaluation rules."
-    }
+    },
+    "categoryAltText": "Category {{category}}",
+    "noQuestionsForCategory": "No questions for this category"
   },
   "participants": {
     "title": "Participants",
@@ -247,7 +261,8 @@
       "questions": "Questions",
       "juryCountLabel": "Jury evaluations",
       "juryCountOfExpected": "{{counted}} of {{expected}}",
-      "juryCountShortTooltip": "Fewer evaluations than expected — this total is incomplete."
+      "juryCountShortTooltip": "Fewer evaluations than expected — this total is incomplete.",
+      "categoryError": "config error"
     },
     "visualizations": {
       "title": "Score Visualizations",
@@ -287,7 +302,8 @@
       "options": "Export Options",
       "enableJuryFilter": "Enable Jury Filtering (for fair comparison)",
       "juryFilterDescription": "Select which jury members to include in the export. Only participants evaluated by ALL selected juries will show scores.",
-      "selectedJuries": "Selected: {{count}} jury member{{plural}}",
+      "selectedJuries_one": "Selected: {{count}} jury member",
+      "selectedJuries_other": "Selected: {{count}} jury members",
       "cancel": "Cancel",
       "export": "Export Excel",
       "doneTitle": "Export complete",
@@ -396,7 +412,10 @@
         "categoryPlaceholder": "Select a category",
         "photoAlt": "Photo preview",
         "dayPlaceholder": "Select a day",
-        "timePlaceholder": "Select time"
+        "timePlaceholder": "Select time",
+        "scheduledDay": "Scheduled Day",
+        "removePhoto": "Remove Photo",
+        "dropPhoto": "Drop participant photo here or click to upload"
       },
       "errors": {
         "nameRequired": "Name is required",
@@ -406,7 +425,8 @@
         "invalidEmail": "Please enter a valid email address",
         "invalidImageType": "Please upload a valid image file (JPEG, PNG, GIF)",
         "imageTooLarge": "Image is too large. Maximum size is 2MB",
-        "imageProcessingError": "Error processing the image. Please try again"
+        "imageProcessingError": "Error processing the image. Please try again",
+        "categoryInvalid": "Select a category from this event's evaluation config"
       },
       "confirmReset": "Are you sure you want to reset the status of all participants? This action cannot be undone.",
       "resetStatusesAria": "Reset the status of all participants",
@@ -430,6 +450,8 @@
       "updatedTitle": "Participant updated",
       "createdTitle": "Participant created",
       "savedDesc": "{{name}} was saved.",
+      "updateFailedTitle": "Participant not updated",
+      "updateFailedDesc": "{{name}} was not updated on the server. ({{reason}})",
       "saveFailedTitle": "Participant not saved",
       "saveFailedDesc": "{{name}} was not saved to the server. ({{reason}})",
       "deletedTitle": "Participant deleted",
@@ -439,7 +461,8 @@
       "resetStatusesDoneTitle": "Statuses reset",
       "resetStatusesDoneDesc": "Every participant status was reset.",
       "resetStatusesFailedTitle": "Statuses not reset",
-      "resetStatusesFailedDesc": "The participant statuses were not reset on the server. ({{reason}})"
+      "resetStatusesFailedDesc": "The participant statuses were not reset on the server. ({{reason}})",
+      "importExcelUnavailable": "Importing from Excel is not available yet. Add participants one by one, or ask whoever set up the event to import the list."
     },
     "jury": {
       "title": "Jury Management",
@@ -469,6 +492,7 @@
       "evaluationStatusUpdatedTitle": "Evaluation status updated",
       "evaluationStatusUpdatedDesc": "The evaluation status for {{name}} was changed.",
       "evaluationStatusFailedTitle": "Evaluation status not changed",
+      "deleteFailedTitle": "Jury member not deleted",
       "allActivatedTitle": "All jury members activated",
       "allActivatedDesc": "Every jury member is now active.",
       "allActivatedFailedTitle": "Jury members not activated",
@@ -505,6 +529,8 @@
   "common": {
     "loading": "Loading...",
     "error": "Error",
+    "retry": "Retry",
+    "chunkLoadError": "Could not load this view. Check your connection and try again.",
     "success": "Success",
     "save": "Save",
     "cancel": "Cancel",
@@ -535,7 +561,11 @@
     "required": "This field is required."
   },
   "error": {
-    "general": "An error occurred. Please try again."
+    "general": "An error occurred. Please try again.",
+    "pageNotFound": "This page does not exist",
+    "backHome": "Back to the start page",
+    "refused": "the server refused it: the rules, or what is being changed, may have changed in the meantime",
+    "noConnection": "no connection to the server"
   },
   "status": {
     "active": "Active",
@@ -599,6 +629,36 @@
     "button": "Enter",
     "loggingIn": "Verifying...",
     "error": "Invalid password. Please try again.",
-    "noEvent": "No event selected. Choose an event before entering the access code."
+    "noEvent": "No event selected. Choose an event before entering the access code.",
+    "accessEvent": "Access {{event}}",
+    "enterCodeFor": "Enter the access code for {{event}}",
+    "accessCode": "Event Access Code",
+    "contactAdmin": "Contact admin for authentication",
+    "back": "Back to Event Selection"
+  },
+  "eventSelector": {
+    "title": "Event Selection",
+    "description": "Choose the competition event to manage",
+    "loading": "Loading events...",
+    "new": "New Event",
+    "loadFailed": "The events could not be loaded.",
+    "available": "Available events:",
+    "placeholder": "Select an event to access...",
+    "hint": "Select an event above to access its secure portal"
+  },
+  "bigScreen": {
+    "pages": "Pages",
+    "juz": "Juz",
+    "hafiz": "Hafiz",
+    "noPhoto": "No photo available"
+  },
+  "connection": {
+    "lost": "No connection. What is on screen may be out of date, and changes are not saved until it is back.",
+    "lostAudience": "Reconnecting"
+  },
+  "evaluationConfig": {
+    "noEventSelected": "No event selected.",
+    "failClosedTitle": "This event has no valid evaluation config",
+    "failClosedBody": "Event \"{{eventId}}\" cannot be scored, randomized, or exported until it is provisioned with a valid EvaluationConfig. No default config or category is used as a fallback."
   }
 }

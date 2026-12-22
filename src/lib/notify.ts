@@ -1,36 +1,17 @@
-import { toast } from "@/components/shadcn/use-toast";
+import { isToastOpen, toast } from "@/components/shadcn/use-toast";
 
 /**
- * The app's single notification surface.
+ * The app's notifications.
  *
- * Before this existed, <Toaster/> was mounted in __root.tsx and never called
- * from anywhere outside src/components/shadcn — every failure went to
- * console.error, so a jury save that failed, a randomizer page that never
- * persisted, and a successful run all looked identical on screen.
- *
- * Three behaviours here are not optional, and each exists because of a
- * specific property of the underlying shadcn toast:
- *
- * 1. KEYED DEDUPE. TOAST_LIMIT is 1 (use-toast.ts:8), so firing N toasts in a
- *    loop leaves only the last one visible. Repeated notifications under one
- *    key therefore UPDATE the existing toast instead of stacking. Anything
- *    that can fail per-item in a loop should aggregate into one message
- *    rather than call this N times.
- *
- * 2. ERRORS DO NOT AUTO-DISMISS. The default lifetime is a few seconds, which
- *    is fine for "saved" and wrong for "your score was not saved" — an
- *    operator who looked away would never know. Errors stay until dismissed.
- *
- * 3. AUDIENCE ROUTES ARE SUPPRESSED. A floating toast has no business on
- *    /big-screen, /quran-page or /randomizer-audience — those are projected in
- *    front of the whole hall, and an operator-facing "reload the page" message
- *    is something a room of spectators can neither act on nor should see.
- *    Those routes surface problems in their own layout instead (see
- *    LiveUpdatesBanner). Suppression is silent by design; the operator screens
- *    still report the same failure.
+ * - Only one toast is visible at a time (TOAST_LIMIT), so a notification with the
+ *   same key updates it. What can fail several times in a loop should be one
+ *   message.
+ * - Errors stay until dismissed: an operator who looked away has to know that a
+ *   score was not saved.
+ * - The audience pages show none. They are projected in front of the whole hall
+ *   and report problems in their own layout, see LiveUpdatesBanner.
  */
 
-/** Routes rendered for an audience, where a floating toast is unacceptable. */
 const AUDIENCE_ROUTES = ["/big-screen", "/quran-page", "/randomizer-audience"];
 
 function isAudienceRoute(): boolean {
@@ -67,7 +48,9 @@ function show(
     duration: persistent ? Infinity : undefined,
   };
 
-  if (existing) {
+  // A toast the operator closed (or that timed out) cannot be updated back into
+  // view; the same failure happening again needs a new one.
+  if (existing && isToastOpen(existing.id)) {
     existing.update({ id: existing.id, ...payload });
     return;
   }
@@ -77,24 +60,17 @@ function show(
 }
 
 /**
- * A failure the operator must act on. Stays on screen until dismissed.
- * Use for anything where continuing as if it succeeded produces wrong data.
+ * For a failure after which going on would produce wrong data. Stays until
+ * dismissed.
  */
 export function notifyError(options: NotifyOptions): void {
   show(options, "destructive", true);
 }
 
-/** Something is off but the operation stands. Auto-dismisses. */
-export function notifyWarning(options: NotifyOptions): void {
-  show(options, "warning", false);
-}
-
-/** Confirmation that a deliberate operator action landed. Auto-dismisses. */
 export function notifySuccess(options: NotifyOptions): void {
   show(options, "success", false);
 }
 
-/** Clears a keyed notification — call when the underlying problem resolves. */
 export function dismissNotification(key: string): void {
   const existing = active.get(key);
   if (!existing) return;
@@ -102,14 +78,12 @@ export function dismissNotification(key: string): void {
   active.delete(key);
 }
 
-/**
- * Stable keys, so a retry loop updates one toast rather than flickering
- * between several and so tests can assert on a specific failure.
- */
+/** So that a second failure of the same kind updates its toast. */
 export const NOTIFY_KEYS = {
   juryScoreSave: "jury.score.save",
   juryScoreLoad: "jury.score.load",
   juryFinish: "jury.finish",
+  juryRules: "jury.rules",
   randomizerGenerate: "randomizer.generate",
   participantSave: "participant.save",
   participantDelete: "participant.delete",

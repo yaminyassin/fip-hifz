@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeEach, describe, it } from "vite-plus/test";
 import { assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import {
   addDoc,

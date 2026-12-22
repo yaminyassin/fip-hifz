@@ -10,7 +10,7 @@ import {
   type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import { firestore } from "@/main";
+import { firestore } from "@/lib/firebase";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
 import {
   validateAdjustmentValues,
@@ -18,44 +18,30 @@ import {
   type AdjustmentValueMap,
   type QuestionValueMap,
 } from "@/evaluation/scoringEngine";
-import { computeAssignmentHash } from "@/evaluation/configHelpers";
-import { canonicalStringify, sha256Hex } from "@/evaluation/configHash";
-import type { EventEvaluationConfigV2 } from "@/evaluation/types";
+import {
+  buildDefaultAdjustmentValues,
+  computeAssignmentHash,
+  hasCurrentProvenance,
+  mergeAdjustmentValues,
+  mergeQuestionValues,
+} from "@/evaluation/configHelpers";
+import { evaluationScoreDocId, juryEvaluationInputsDocId } from "@/evaluation/documentIds";
+import type {
+  EvaluationScoreV2,
+  EventEvaluationConfigV2,
+  JuryEvaluationInputsV2,
+} from "@/evaluation/types";
 
 /** Maximum operations Firestore accepts in a single batched write. */
 const FIRESTORE_BATCH_LIMIT = 500;
 
 /**
- * Firestore access for the V2 score/adjustment collections (design doc §4,
- * "Consumer wiring"): one representation, no legacy `scores`/`overallBonuses`
- * collections. `events/{eventId}/evaluationScores/{id}` stores one
- * `EvaluationScoreV2` per (participant, jury, question);
- * `events/{eventId}/juryEvaluationInputs/{id}` stores one
- * `JuryEvaluationInputsV2` per (participant, jury) with the participant-level
- * adjustment values (e.g. the overall bonus).
+ * One document per participant, jury and question, and one per participant and
+ * jury for the adjustments.
  */
 
 export const EVALUATION_SCORES_COLLECTION = "evaluationScores";
 export const JURY_EVALUATION_INPUTS_COLLECTION = "juryEvaluationInputs";
-
-/** Document IDs are a bounded, injective hash of the full logical key rather
- * than raw concatenation: `("a_b","c",1)` and `("a","b_c",1)` must not collide
- * onto one document, and a long jury id must not overflow Firestore's
- * 1500-byte id limit. The identifying fields are still stored on the document. */
-export function evaluationScoreDocId(
-  participantId: string,
-  juryId: string,
-  questionNumber: number
-): Promise<string> {
-  return sha256Hex(canonicalStringify({ participantId, juryId, questionNumber }));
-}
-
-export function juryEvaluationInputsDocId(
-  participantId: string,
-  juryId: string
-): Promise<string> {
-  return sha256Hex(canonicalStringify({ participantId, juryId }));
-}
 
 interface EvaluationWriteExpectation {
   categoryId: string;
@@ -135,9 +121,7 @@ export interface SaveEvaluationScoreParams {
   assignedQuestions: readonly number[];
 }
 
-/** Validates against the engine's own `validateQuestionValues` before
- * writing — a write whose values fail validation is rejected client-side
- * rather than silently persisted. */
+/** Rejects values that the scoring engine would refuse. */
 export async function saveEvaluationScore(
   params: SaveEvaluationScoreParams,
   db: Firestore = firestore
@@ -238,14 +222,57 @@ export async function saveJuryEvaluationInputs(
   );
 }
 
-/** Deletes every score AND participant-adjustment doc for a (participant, jury)
- * pair — used when a participant's assigned questions change so no
- * in-progress evaluation (question scores or the overall-bonus adjustment)
- * survives the reassignment under a now-stale assignmentHash.
- *
- * Each batch commit is atomic; a clear spanning multiple batches is not atomic
- * across batches, but deletion is idempotent so an interrupted clear completes
- * on a re-run. */
+export interface JuryMarks {
+  /** Keyed by question number. A question with no stored score is absent. */
+  scores: Record<number, QuestionValueMap>;
+  adjustments: AdjustmentValueMap;
+}
+
+export interface LoadJuryMarksParams {
+  eventId: string;
+  participant: { id: string; category: string; assignedQuestions: readonly number[] };
+  juryId: string;
+  config: EventEvaluationConfigV2;
+}
+
+/** Reads a jury's marks for a participant. Documents left over from an earlier
+ * page assignment or config are skipped, exactly as the ranking skips them. */
+export async function loadJuryMarks(
+  { eventId, participant, juryId, config }: LoadJuryMarksParams,
+  db: Firestore = firestore
+): Promise<JuryMarks> {
+  const readOwn = (collectionName: string) =>
+    getDocs(
+      query(
+        collection(db, getEventCollectionPath(eventId, collectionName)),
+        where("participantId", "==", participant.id),
+        where("juryId", "==", juryId)
+      )
+    );
+  const [scoreDocs, adjustmentDocs, assignmentHash] = await Promise.all([
+    readOwn(EVALUATION_SCORES_COLLECTION),
+    readOwn(JURY_EVALUATION_INPUTS_COLLECTION),
+    computeAssignmentHash(participant.id, participant.category, participant.assignedQuestions),
+  ]);
+
+  const marks: JuryMarks = { scores: {}, adjustments: buildDefaultAdjustmentValues(config) };
+  for (const snapshot of scoreDocs.docs) {
+    const score = snapshot.data() as EvaluationScoreV2;
+    if (!hasCurrentProvenance(score, participant, config, assignmentHash)) continue;
+    marks.scores[score.questionNumber] = mergeQuestionValues(config, score.values);
+  }
+  for (const snapshot of adjustmentDocs.docs) {
+    const inputs = snapshot.data() as JuryEvaluationInputsV2;
+    if (!hasCurrentProvenance(inputs, participant, config, assignmentHash)) continue;
+    marks.adjustments = mergeAdjustmentValues(config, inputs.values);
+  }
+  return marks;
+}
+
+/**
+ * For when other pages are assigned. A large clear takes several batches;
+ * running it again completes one that was interrupted.
+ */
 export async function clearEvaluationScores(
   eventId: string,
   participantId: string,

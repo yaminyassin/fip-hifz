@@ -3,15 +3,11 @@ import { useEvent } from "@/contexts/EventContext";
 import { useTranslation } from "react-i18next";
 
 /**
- * The render-blocking gate every scored route wraps itself in (design doc
- * §2, "Gating"): children never render while the event's evaluation config
- * is loading or absent, and a `failClosed` status renders an explicit error
- * surface instead of falling through to any hardcoded default config or
- * category. This is what makes the engine's "fail closed" contract visible
- * in the UI, not just true of the loader function in isolation.
+ * Renders its children only once the event's evaluation config is ready. A
+ * missing or invalid config is an error on screen; there is no default one.
  */
 export function EvaluationConfigGate({ children }: { children: React.ReactNode }) {
-  const { currentEvent, evaluationConfigStatus, evaluationConfigError } = useEvent();
+  const { currentEvent, evaluationConfigStatus, evaluationConfigError, isConnected } = useEvent();
   const { t } = useTranslation();
 
   if (!currentEvent) {
@@ -20,7 +16,7 @@ export function EvaluationConfigGate({ children }: { children: React.ReactNode }
         data-testid="evaluation-config-gate-no-event"
         className="flex items-center justify-center p-8 text-muted-foreground"
       >
-        {t("evaluationConfig.noEventSelected", "No event selected.")}
+        {t("evaluationConfig.noEventSelected")}
       </div>
     );
   }
@@ -29,12 +25,16 @@ export function EvaluationConfigGate({ children }: { children: React.ReactNode }
     return (
       <div
         data-testid="evaluation-config-gate-loading"
-        className="flex items-center justify-center p-8"
+        className="flex flex-col items-center justify-center gap-4 p-8"
         role="status"
         aria-live="polite"
       >
         <div className="animate-spin h-8 w-8 rounded-full border-4 border-muted border-t-primary" />
-        <span className="sr-only">{t("common.loading")}</span>
+        {isConnected ? (
+          <span className="sr-only">{t("common.loading")}</span>
+        ) : (
+          <p>{t("connection.lost")}</p>
+        )}
       </div>
     );
   }
@@ -47,17 +47,10 @@ export function EvaluationConfigGate({ children }: { children: React.ReactNode }
         className="m-4 rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-950/40 p-6 text-red-800 dark:text-red-200"
       >
         <h2 className="text-lg font-bold mb-2">
-          {t(
-            "evaluationConfig.failClosedTitle",
-            "This event has no valid evaluation config"
-          )}
+          {t("evaluationConfig.failClosedTitle")}
         </h2>
         <p className="text-sm">
-          {t(
-            "evaluationConfig.failClosedBody",
-            'Event "{{eventId}}" cannot be scored, randomized, or exported until it is provisioned with a valid EvaluationConfig. No default config or category is used as a fallback.',
-            { eventId: currentEvent }
-          )}
+          {t("evaluationConfig.failClosedBody", { eventId: currentEvent })}
         </p>
         {evaluationConfigError && (
           <pre className="mt-3 whitespace-pre-wrap rounded bg-red-100 dark:bg-red-900/40 p-2 text-xs">
@@ -68,6 +61,5 @@ export function EvaluationConfigGate({ children }: { children: React.ReactNode }
     );
   }
 
-  // evaluationConfigStatus === "ready"
   return <>{children}</>;
 }

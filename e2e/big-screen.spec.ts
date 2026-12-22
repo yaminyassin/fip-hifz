@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { doc, writeBatch } from "firebase/firestore";
 import { seedAuthenticatedSession } from "./auth";
 import { getEmulatorFirestore } from "./firestoreTestClient";
@@ -14,8 +14,6 @@ test.describe("/big-screen", () => {
 
     await expect(page.getByText("Ahmad Al-Hafiz")).toBeVisible();
 
-    // Swap which participant is active directly in the emulator, simulating
-    // an admin/jury action elsewhere in the app.
     const firestore = getEmulatorFirestore();
     const batch = writeBatch(firestore);
     batch.update(
@@ -40,9 +38,23 @@ test.describe("/big-screen", () => {
     );
     await batch.commit();
 
-    // The onSnapshot listener behind useActiveParticipant should update the
-    // rendered participant without any navigation or manual refetch.
     await expect(page.getByText("Bilal Rahman")).toBeVisible();
     await expect(page.getByText("Ahmad Al-Hafiz")).not.toBeVisible();
   });
+
+  for (const [width, height] of [[390, 844], [820, 1180], [1920, 1080]]) {
+    test(`shows the Quran page at a readable size on a ${width}x${height} screen`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await seedAuthenticatedSession(page, { eventId: EVENT_ID });
+      await page.goto(`/big-screen?event=${EVENT_ID}`);
+
+      const quranPage = page.getByRole("img", { name: /^Question/ });
+      await expect
+        .poll(() => quranPage.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+      expect((await quranPage.boundingBox())?.height).toBeGreaterThan(height * 0.4);
+    });
+  }
 });

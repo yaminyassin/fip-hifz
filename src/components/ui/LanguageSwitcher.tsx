@@ -4,9 +4,10 @@ import { Button } from '@/components/shadcn/button';
 export const LanguageSwitcher = () => {
   const { i18n, t } = useTranslation();
 
+  const language = i18n.resolvedLanguage ?? 'en';
+
   const toggleLanguage = () => {
-    const newLang = i18n.language === 'en' ? 'pt' : 'en';
-    i18n.changeLanguage(newLang);
+    void i18n.changeLanguage(language === 'en' ? 'pt' : 'en');
   };
 
   return (
@@ -16,7 +17,7 @@ export const LanguageSwitcher = () => {
       onClick={toggleLanguage}
       className="flex items-center gap-2"
     >
-      {t('menu.language')}: {i18n.language.toUpperCase()}
+      {t('menu.language')}: {language.toUpperCase()}
     </Button>
   );
 }; 

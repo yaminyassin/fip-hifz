@@ -1,9 +1,8 @@
-import { firestore } from "@/main";
+import { firestore } from "@/lib/firebase";
 import {
   doc,
   updateDoc,
-  getDoc,
-  addDoc,
+  setDoc,
   collection,
   deleteDoc,
   getDocs,
@@ -27,31 +26,12 @@ export const updateJuryProgress = async (
   });
 };
 
-export const getJuryMember = async (eventId: string, juryId: string): Promise<Jury | null> => {
-  const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-  const juryRef = doc(juryCollection, juryId);
-  const juryDoc = await getDoc(juryRef);
-
-  if (!juryDoc.exists()) {
-    return null;
-  }
-
-  return { id: juryDoc.id, ...juryDoc.data() } as Jury;
-};
-
 export const addJury = async (eventId: string, jury: Omit<Jury, "id">): Promise<string> => {
-  try {
-    const juryRef = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const docRef = await addDoc(juryRef, jury);
+  const juryRef = collection(firestore, getEventCollectionPath(eventId, "jury"));
+  const docRef = doc(juryRef);
+  await setDoc(docRef, { ...jury, id: docRef.id });
 
-    // Update the document to include its ID as a field
-    await updateDoc(docRef, { id: docRef.id });
-
-    return docRef.id;
-  } catch (error) {
-    console.error("Error adding jury member:", error);
-    throw error;
-  }
+  return docRef.id;
 };
 
 export const updateJury = async (
@@ -59,25 +39,15 @@ export const updateJury = async (
   id: string,
   jury: Partial<Omit<Jury, "id">>
 ): Promise<void> => {
-  try {
-    const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const juryRef = doc(juryCollection, id);
-    await updateDoc(juryRef, jury);
-  } catch (error) {
-    console.error("Error updating jury member:", error);
-    throw error;
-  }
+  const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
+  const juryRef = doc(juryCollection, id);
+  await updateDoc(juryRef, jury);
 };
 
 export const deleteJury = async (eventId: string, id: string): Promise<void> => {
-  try {
-    const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const juryRef = doc(juryCollection, id);
-    await deleteDoc(juryRef);
-  } catch (error) {
-    console.error("Error deleting jury member:", error);
-    throw error;
-  }
+  const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
+  const juryRef = doc(juryCollection, id);
+  await deleteDoc(juryRef);
 };
 
 export const updateJuryActiveStatus = async (
@@ -85,14 +55,9 @@ export const updateJuryActiveStatus = async (
   juryId: string,
   isActive: boolean
 ): Promise<void> => {
-  try {
-    const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const juryRef = doc(juryCollection, juryId);
-    await updateDoc(juryRef, { isActive });
-  } catch (error) {
-    console.error("Error updating jury active status:", error);
-    throw error;
-  }
+  const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
+  const juryRef = doc(juryCollection, juryId);
+  await updateDoc(juryRef, { isActive });
 };
 
 export const updateJuryEvaluationStatus = async (
@@ -100,56 +65,20 @@ export const updateJuryEvaluationStatus = async (
   juryId: string,
   hasFinishedEvaluating: boolean
 ): Promise<void> => {
-  try {
-    const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const juryRef = doc(juryCollection, juryId);
-    await updateDoc(juryRef, { hasFinishedEvaluating });
-  } catch (error) {
-    console.error("Error updating jury evaluation status:", error);
-    throw error;
-  }
+  const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
+  const juryRef = doc(juryCollection, juryId);
+  await updateDoc(juryRef, { hasFinishedEvaluating });
 };
 
 export const setAllJuryActive = async (eventId: string, isActive: boolean): Promise<void> => {
-  try {
-    const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const jurySnapshot = await getDocs(juryCollection);
+  const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
+  const jurySnapshot = await getDocs(juryCollection);
 
-    const batch = writeBatch(firestore);
+  const batch = writeBatch(firestore);
 
-    jurySnapshot.docs.forEach((doc) => {
-      batch.update(doc.ref, { isActive });
-    });
+  jurySnapshot.docs.forEach((doc) => {
+    batch.update(doc.ref, { isActive });
+  });
 
-    await batch.commit();
-  } catch (error) {
-    console.error("Error setting all jury active status:", error);
-    throw error;
-  }
-};
-
-/**
- * Reset all jury members' evaluation status when a new participant becomes active
- * @param eventId The event identifier
- */
-export const resetAllJuryEvaluationStatus = async (eventId: string): Promise<void> => {
-  try {
-    const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const jurySnapshot = await getDocs(juryCollection);
-
-    const batch = writeBatch(firestore);
-
-    jurySnapshot.docs.forEach((doc) => {
-      batch.update(doc.ref, { 
-        hasFinishedEvaluating: false,
-        currentQuestion: 1
-      });
-    });
-
-    await batch.commit();
-    console.log("Successfully reset all jury evaluation statuses");
-  } catch (error) {
-    console.error("Error resetting all jury evaluation statuses:", error);
-    throw error;
-  }
+  await batch.commit();
 };

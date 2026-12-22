@@ -12,7 +12,8 @@
     "publishing": "A publicar…",
     "checking": "A verificar…",
     "valid": "A configuração é válida.",
-    "validationTitle": "{{count}} problema(s) a corrigir antes de publicar",
+    "validationTitle_one": "{{count}} problema a corrigir antes de publicar",
+    "validationTitle_other": "{{count}} problemas a corrigir antes de publicar",
     "insecureContext": "Esta página não está num contexto seguro, pelo que não é possível calcular os hashes da configuração. Abra a aplicação em https ou em localhost.",
     "steps": {
       "identity": "Dados do evento",
@@ -132,7 +133,8 @@
       "description": "Depois de congelada, a configuração deste evento nunca mais pode ser alterada — nem sequer aqui. Faça-o quando a competição estiver prestes a começar.",
       "action": "Congelar configuração",
       "done": "Configuração congelada",
-      "failed": "Não foi possível congelar a configuração"
+      "failed": "Não foi possível congelar a configuração",
+      "confirm": "Congelar a configuração? Esta ação não pode ser desfeita."
     },
     "create": {
       "title": "Criar evento",
@@ -148,7 +150,8 @@
       "cancel": "Cancelar",
       "success": "{{name}} criado",
       "failed": "Não foi possível criar o evento"
-    }
+    },
+    "outdated": "Outra pessoa publicou uma nova configuração desde que começou a editar, pelo que estas alterações já não podem ser publicadas. Descarte-as para continuar com a nova."
   },
   "admin": {
     "tabs": {

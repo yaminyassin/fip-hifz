@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env vpx
 /**
  * Provisions the Ahlul Qur'an International Competition — Mozambique event:
  * its evaluation descriptor, its config, and its semi-finalist roster.
@@ -22,13 +22,13 @@
  *
  * Usage:
  *   # Emulator (default target)
- *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8082 npx tsx scripts/provision-ahlul-quran-mozambique.mts
+ *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8082 npx vpx scripts/provision-ahlul-quran-mozambique.mts
  *
  *   # Dry run — validates and prints the plan, writes nothing
- *   npx tsx scripts/provision-ahlul-quran-mozambique.mts --target production --dry-run
+ *   npx vpx scripts/provision-ahlul-quran-mozambique.mts --target production --dry-run
  *
  *   # Real project (requires .env, and --apply to actually write)
- *   npx tsx scripts/provision-ahlul-quran-mozambique.mts --target production --apply
+ *   npx vpx scripts/provision-ahlul-quran-mozambique.mts --target production --apply
  */
 import { initializeApp } from "firebase/app";
 import {
@@ -65,10 +65,6 @@ const EVENT_DESCRIPTION =
   "Ahlul Qur'an International Competition — Mozambique (semi-finals)";
 const CONFIG_PATH = `events/${EVENT_ID}/app_config/evaluation`;
 
-// ---------------------------------------------------------------------------
-// Arguments
-// ---------------------------------------------------------------------------
-
 interface CliArgs {
   target: "emulator" | "production";
   apply: boolean;
@@ -103,10 +99,6 @@ function parseArgs(argv: readonly string[]): CliArgs {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Participants
-// ---------------------------------------------------------------------------
-
 interface PlannedParticipant {
   id: string;
   data: Record<string, unknown>;
@@ -137,8 +129,7 @@ function planParticipants(
     }
     seenIds.set(id, entry.row);
 
-    // Fail closed on a category the config does not define, rather than
-    // writing a participant who can never be scored or randomized.
+    // A participant in an unknown category could never be scored.
     if (!(entry.category in config.categories)) {
       errors.push(
         `row ${entry.row} ("${entry.name}"): category "${entry.category}" ` +
@@ -164,11 +155,9 @@ function planParticipants(
         country: entry.country,
         category: entry.category,
         school: entry.school,
-        // `scheduled` is a SESSION BUCKET ("S5: Friday afternoon"), not a
-        // running order: ParticipantsTable groups the roster by it. The sheet
-        // gives no timetable, so it stays empty and everyone lands in one
-        // "Unscheduled" group. Putting the sheet's row number here instead
-        // would render 30 singleton sessions that do not exist.
+        // `scheduled` is a session, like "S5: Friday afternoon", which the
+        // sheet does not give. With the row number in its place there would be
+        // 30 sessions of one participant.
         scheduled: "",
         isDone: false,
         isActive: false,
@@ -176,8 +165,7 @@ function planParticipants(
         parentsName: "",
         phoneNum: "",
         email: "",
-        // Left empty on purpose: pages are drawn by the randomizer at
-        // competition time from the category's question slots.
+        // Drawn by the randomizer during the competition.
         assignedQuestions: [],
         activeQuestion: 0,
       },
@@ -186,10 +174,6 @@ function planParticipants(
 
   return { planned, errors };
 }
-
-// ---------------------------------------------------------------------------
-// Provisioning
-// ---------------------------------------------------------------------------
 
 function descriptorFor(config: EventEvaluationConfigV2): EventEvaluationDescriptorV2 {
   return {
@@ -204,11 +188,7 @@ function descriptorFor(config: EventEvaluationConfigV2): EventEvaluationDescript
   };
 }
 
-/**
- * Proves the config round-trips through the same fail-closed loader the app
- * uses at runtime, against in-memory readers. A config that survives this
- * cannot fail closed for any reason the loader checks.
- */
+/** Puts the config through the app's own loader before anything is written. */
 async function preflight(config: EventEvaluationConfigV2): Promise<void> {
   const validation = validateEvaluationConfig(config);
   if (!validation.ok) {
@@ -242,7 +222,6 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // --- Connect ---
   let db: Firestore;
   if (args.target === "emulator") {
     const host = process.env.FIRESTORE_EMULATOR_HOST;
@@ -270,7 +249,6 @@ async function main(): Promise<void> {
     );
   }
 
-  // --- Report the plan ---
   const byCategory = new Map<string, number>();
   for (const participant of planned) {
     const category = participant.data.category as string;
@@ -309,10 +287,8 @@ async function main(): Promise<void> {
     );
   }
 
-  // --- Guard recorded evaluations ---
-  // Deleting a participant strands every score document that references them,
-  // and this script deletes in one batch without the cascade that
-  // deleteParticipant() performs. Refuse outright rather than orphan scores.
+  // Deleting a participant here does not delete their scores, so refuse once
+  // there are any.
   const [scores, adjustments] = await Promise.all([
     getDocs(collection(db, `events/${EVENT_ID}/evaluationScores`)),
     getDocs(collection(db, `events/${EVENT_ID}/juryEvaluationInputs`)),
@@ -323,7 +299,6 @@ async function main(): Promise<void> {
       `${adjustments.size} adjustment(s)`
   );
 
-  // --- Guard an existing roster ---
   const existing = await getDocs(collection(db, `events/${EVENT_ID}/participants`));
   if (existing.size > 0) {
     console.log(`\nExisting participants in the target: ${existing.size}`);
@@ -356,11 +331,9 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  // --- Write ---
   const eventSnapshot = await getDoc(doc(db, "events", EVENT_ID));
   const batch = writeBatch(db);
 
-  // Descriptor and config, together, from the same hashed object.
   batch.set(
     doc(db, "events", EVENT_ID),
     {
@@ -410,10 +383,9 @@ async function main(): Promise<void> {
       });
     }
   }
-  // Without --event-password nothing is written here on purpose. useAuth mints
-  // a `${eventId}-admin` default on the first login attempt, and that default
-  // is exactly what a provisioner must not silently bake in as if an organizer
-  // had chosen it.
+  // Without --event-password nothing is written: the app creates the default
+  // `${eventId}-admin` at the first login, and that must not look like an
+  // organizer's choice.
 
   await batch.commit();
 

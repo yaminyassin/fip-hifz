@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { validateEvaluationConfig } from "../configValidation";
 import { canonicalStringify } from "../configHash";
 import { buildExampleEvaluationConfig } from "../exampleConfigSeed";
@@ -193,8 +193,7 @@ describe("validateEvaluationConfig: rejects invalid configs", () => {
               { input: { questionTypeId: "accuracy", inputId: "x" }, operator: "gte", value: 1 },
             ],
           },
-          // A voidQuestion action carries no score; a stray score field would
-          // otherwise pollute the scoring fingerprint.
+          // It would otherwise end up in the scoring fingerprint.
           action: { kind: "voidQuestion", score: 100 },
         }];
         return "overrideRules[0].action.score";
@@ -306,7 +305,6 @@ describe("validateEvaluationConfig: rejects invalid configs", () => {
     const result = mutate((c) => {
       const categories = { ...c.categories };
       categories.S = { ...categories.S, order: 1 };
-      // A second category with the same order 1 as an existing one.
       categories.S2 = { ...categories.S, id: "S2", order: 1 };
       return { ...c, categories };
     });
@@ -574,11 +572,6 @@ describe("validateEvaluationConfig: rejects invalid configs", () => {
     );
   });
 
-  // F3: the validator must be a complete boundary parser. Before this fix,
-  // each of the next four cases silently passed validation and either let
-  // the engine crash later (`config.overrideRules.slice()` on `undefined`)
-  // or let semantically broken config through unflagged.
-
   it("rejects a config with overrideRules deleted (undefined), instead of letting scoreQuestion crash later", async () => {
     const { scoreQuestion } = await import("../scoringEngine");
 
@@ -590,11 +583,8 @@ describe("validateEvaluationConfig: rejects invalid configs", () => {
     expect(result.errors.some((e) => e.includes("overrideRules"))).toBe(true);
     expect(result.config).toBeNull();
 
-    // Validation is the real guard: this object is rejected above, so it must
-    // never reach the engine. This assertion documents that IF a caller bypassed
-    // `result.ok` and forced the rejected object in, `scoreQuestion` fails loudly
-    // (throws on `.slice()` of a missing `overrideRules`) rather than silently
-    // scoring garbage — i.e. there is no silent-corruption path past validation.
+    // Should such a config ever get past validation, the engine has to throw
+    // rather than score.
     const brokenConfig = withoutOverrideRules as unknown as EventEvaluationConfigV2;
     expect(() =>
       scoreQuestion(brokenConfig, { accuracy: { x: 0, y: 0 }, delivery: { z: 0 } })

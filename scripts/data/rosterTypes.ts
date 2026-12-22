@@ -2,19 +2,10 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
- * Shape of a competition roster, and the loader that reads one.
- *
- * WHY THE DATA IS NOT IN THIS REPOSITORY. A roster is a list of children —
- * names, ages, home provinces and schools. This repository is public, so the
- * roster file is gitignored and loaded from disk at run time instead of being
- * imported statically. `ahlul-quran-mozambique-participants.example.ts` shows
- * the shape with invented people; copy it to
- * `ahlul-quran-mozambique-participants.ts` and fill in the real sheet.
- *
- * The import in `loadRoster` is deliberately built from a computed URL rather
- * than written as a literal specifier: a literal would make TypeScript resolve
- * the roster at compile time, so `tsc -b` would fail for anyone who does not
- * have the (gitignored) file.
+ * A roster lists children: names, ages, home provinces and schools. This
+ * repository is public, so the file is gitignored. Copy
+ * `ahlul-quran-mozambique-participants.example.ts`, which has invented people,
+ * to `ahlul-quran-mozambique-participants.ts` and fill in the real sheet.
  */
 
 export interface RosterEntry {
@@ -59,9 +50,8 @@ export function rosterFileExists(url: URL = ROSTER_MODULE_URL): boolean {
 }
 
 /**
- * Loads a roster module from disk. Throws with a instruction rather than a
- * module-resolution stack trace when the file is simply absent, which is the
- * normal state of a fresh clone.
+ * Loads a roster, or says how to get one when the file is absent, as in a fresh
+ * clone.
  */
 export async function loadRoster(
   url: URL = ROSTER_MODULE_URL
@@ -75,7 +65,7 @@ export async function loadRoster(
         `scripts/data/ahlul-quran-mozambique-participants.ts and fill in the sheet.`
     );
   }
-  // Computed specifier: keeps the gitignored file out of tsc's graph.
+  // Computed, so that type-checking does not need the gitignored file.
   const specifier = url.href;
   const loaded = (await import(specifier)) as Partial<RosterModule>;
   if (!Array.isArray(loaded.ROSTER) || !Array.isArray(loaded.DEFERRED)) {

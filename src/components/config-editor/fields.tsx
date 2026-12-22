@@ -1,15 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 
 /**
- * Field primitives for the config editor.
- *
- * NumberField exists because a controlled `<input type="number">` bound
- * straight to a number is hostile to type: clearing it to retype yields NaN,
- * and "0." or "-" are unrepresentable intermediate states. So it holds the raw
- * string while focused and only commits a parsed number when that string is a
- * complete number. An empty field commits nothing and reports itself as
- * invalid, rather than silently becoming 0 — a weight that quietly turns into
- * 0 changes every score in the competition.
+ * A controlled `<input type="number">` cannot hold what is typed on the way to
+ * a number, like "" or "0.". So this keeps the text while focused and commits
+ * only complete numbers. An empty field is invalid, never 0: a weight that
+ * becomes 0 changes every score.
  */
 
 interface NumberFieldProps {
@@ -38,10 +33,14 @@ export function NumberField({
   const [text, setText] = useState(String(value));
   const [touched, setTouched] = useState(false);
 
-  // Re-sync when the value changes underneath us (undo, reset, reload).
-  useEffect(() => {
-    setText(String(value));
-  }, [value]);
+  // Re-sync when the value changes underneath us (undo, reset, reload). A
+  // change that came from this field already matches its text: rewriting that
+  // would turn a half-typed "1.0" into "1".
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (value !== syncedValue) {
+    setSyncedValue(value);
+    if (Number(text) !== value) setText(String(value));
+  }
 
   const parsed = Number(text);
   const isEmpty = text.trim() === "";
@@ -53,7 +52,7 @@ export function NumberField({
       <input
         type="number"
         inputMode="decimal"
-        className={`h-9 rounded-md border bg-background px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+        className={`h-9 rounded-md border bg-background px-3 py-1 text-sm shadow-xs outline-hidden focus-visible:ring-1 focus-visible:ring-ring ${
           touched && isInvalid ? "border-destructive" : "border-input"
         }`}
         value={text}
@@ -111,7 +110,7 @@ export function TextField({
       <span className="font-medium text-foreground">{label}</span>
       <input
         type="text"
-        className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
         value={value}
         placeholder={placeholder}
         disabled={disabled}
@@ -148,7 +147,7 @@ export function SelectField<T extends string>({
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-medium text-foreground">{label}</span>
       <select
-        className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
         value={value}
         disabled={disabled}
         data-testid={testId}
@@ -176,13 +175,13 @@ export function EditorCard({
 }: {
   title: string;
   description?: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
   testId?: string;
 }) {
   return (
     <section
-      className="rounded-lg border border-border bg-card p-4 shadow-sm"
+      className="rounded-lg border border-border bg-card p-4 shadow-xs"
       data-testid={testId}
     >
       <header className="mb-3 flex items-start justify-between gap-3">

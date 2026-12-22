@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import {
   collection,
   doc,
@@ -45,20 +45,12 @@ async function fetchAdjustmentDoc(
 }
 
 /**
- * End-to-end proof that the jury flow is entirely config-driven (design doc
- * §4, "Consumer wiring"): the question tabs come from
- * `config.categories.CAT_A.questionCount`, the input sections come from
- * `config.questionTypes` (in `order`), the void-warning highlight comes
- * from `config.overrideRules`, and completing an evaluation writes real
- * `EvaluationScoreV2`/`JuryEvaluationInputsV2` documents that the committed
- * engine can score.
+ * The jury form follows the event's config: tabs from the category, sections
+ * from the question types, the warning from the override rules.
  */
 test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
   test.beforeEach(async ({ page }) => {
-    // Other spec files (e.g. big-screen.spec.ts) mutate which participant is
-    // active against this same shared emulator database. Pin the active
-    // participant back to participant-active (Ahmad Al-Hafiz, CAT_A) so this
-    // suite is deterministic regardless of file execution order.
+    // The participant these tests score: Ahmad Al-Hafiz, CAT_A.
     const firestore = getEmulatorFirestore();
     const batch = writeBatch(firestore);
     batch.update(doc(firestore, "events", EVENT_ID, "participants", "participant-active"), {
@@ -78,9 +70,6 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
   }) => {
     await expect(page.getByText("Ahmad Al-Hafiz")).toBeVisible();
 
-    // Tab count = config.categories.CAT_A.questionCount (2), with pages
-    // straight from participant.assignedQuestions — never a hardcoded
-    // category shape.
     await expect(
       page.getByRole("button", { name: "Q1 Page 27" })
     ).toBeVisible();
@@ -88,8 +77,6 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
       page.getByRole("button", { name: "Q2 Page 76" })
     ).toBeVisible();
 
-    // Section labels come straight from config.questionTypes (ordered),
-    // never a hardcoded hifdh/tajweed/bonus block.
     await expect(page.getByText("Hifdh (Memorisation)")).toBeVisible();
     await expect(page.getByText("Tajweed", { exact: true })).toBeVisible();
     await expect(page.getByText("Presentation")).toBeVisible();
@@ -97,8 +84,6 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
     await expect(page.getByText("Self Correction")).toBeVisible();
     await expect(page.getByText("Fluency", { exact: true })).toBeVisible();
 
-    // The participant-level adjustment (overall bonus) comes from
-    // config.participantAdjustments.
     await expect(page.getByText("Overall Bonus").first()).toBeVisible();
   });
 
@@ -193,20 +178,17 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
       name: "Judge Correction Increase score",
     });
 
-    // hifdh.judge_correction gte 3 -> voidQuestion (the example config's
-    // one override rule). No warning below the threshold...
+    // The example config voids a question from 3 judge corrections.
     await judgeCorrectionIncrease.click();
     await judgeCorrectionIncrease.click();
     await expect(
       page.getByText(/this question will be voided/i)
     ).toHaveCount(0);
 
-    // ...and the warning appears once the rule's condition is met.
     await judgeCorrectionIncrease.click();
     await expect(page.getByText(/this question will be voided/i)).toBeVisible();
 
-    // Wait for the debounced save to land before the test (and page) tears
-    // down, so no async write is left racing the next test.
+    // The save is debounced.
     await expect
       .poll(async () => {
         const snap = await fetchScoreDoc(firestore, 1);
@@ -220,16 +202,12 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
   }) => {
     const firestore = getEmulatorFirestore();
 
-    // Edit Q1, then immediately switch to Q2 -- well inside the 500ms
-    // debounce window, before the scheduled save would have fired on its
-    // own. handleQuestionChange must flush the pending save (not just
-    // clearTimeout it) before the tab switch takes effect.
+    // Switching tabs inside the 500 ms debounce window must flush the pending
+    // save.
     const fluencyIncrease = page.getByRole("button", { name: "Fluency Increase score" });
     await fluencyIncrease.click();
     await page.getByRole("button", { name: "Q2 Page 76" }).click();
 
-    // The Q1 edit must still land in Firestore even though the tab switch
-    // happened before the debounce timer would have fired.
     await expect
       .poll(async () => {
         const snap = await fetchScoreDoc(firestore, 1);
@@ -237,9 +215,7 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
       })
       .toBe(1);
 
-    // Switching back to Q1 must show the flushed value (1), not a stale
-    // pre-edit default (0) -- proving allScores was updated (not
-    // clobbered) by the time ScoreForm reloads the question.
+    // Q1 has the saved value again, not the default.
     await page.getByRole("button", { name: "Q1 Page 27" }).click();
     await expect(page.getByTestId("score-input-Fluency")).toContainText("1");
 
@@ -260,7 +236,6 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
   }) => {
     const firestore = getEmulatorFirestore();
 
-    // Q1 (page 27): give it a small presentation bonus (fluency = 1).
     const fluencyIncrease = page.getByRole("button", { name: "Fluency Increase score" });
     await fluencyIncrease.click();
 
@@ -271,10 +246,8 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
       })
       .toBe(1);
 
-    // Move to Q2 (page 76) and leave it at defaults (all zero).
     await page.getByRole("button", { name: "Q2 Page 76" }).click();
 
-    // Finish the evaluation.
     await page.getByRole("button", { name: /finish/i }).click();
     await expect(page.getByRole("button", { name: /completed/i })).toBeVisible();
 
@@ -285,19 +258,16 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
     expect(q1?.data()?.pageNumber).toBe(27);
     expect(q1?.data()?.values.presentation.fluency).toBe(1);
 
-    // Q2 doc: written when Finish saved the current (Q2) question at its
-    // all-zero default.
+    // Finish saves the question on screen even when it is untouched.
     const q2 = await fetchScoreDoc(firestore, 2);
     expect(q2).toBeDefined();
     expect(q2?.data()?.pageNumber).toBe(76);
 
-    // The participant-level adjustment doc (overall bonus) is written too,
-    // even at its default (0) value.
+    // The same goes for the adjustments.
     const adjustments = await fetchAdjustmentDoc(firestore);
     expect(adjustments).toBeDefined();
     expect(adjustments?.data()?.values.overall_bonus.bonus).toBe(0);
 
-    // Jury progress reflects completion.
     const juryDoc = await getDoc(doc(firestore, "events", EVENT_ID, "jury", JURY_ID));
     expect(juryDoc.data()?.hasFinishedEvaluating).toBe(true);
   });

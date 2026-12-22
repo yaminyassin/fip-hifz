@@ -1,5 +1,4 @@
 import { Button } from "@/components/shadcn/button";
-import { Label } from "@/components/shadcn/label";
 import { Card } from "@/components/shadcn/card";
 import { useTranslation } from "react-i18next";
 import type { InputControl } from "@/evaluation/types";
@@ -20,8 +19,7 @@ export interface ScoreInputProps {
   step?: number;
 }
 
-/** A bounded counter driven by the caller's `min`, `max`, and `step`.
- * `incrementButton` omits the decrement action. */
+/** `incrementButton` has no button to lower the value. */
 export const ScoreInput = ({
   control,
   label,
@@ -46,17 +44,16 @@ export const ScoreInput = ({
     }
   };
 
-  const resolvedLabel = t(label);
-
   return (
     <Card
       className={`w-full min-w-0 p-3 ${disabled ? "opacity-60" : ""}`}
-      data-testid={`score-input-${resolvedLabel}`}
+      data-testid={`score-input-${label}`}
     >
-      <div className="flex h-full min-h-9 min-w-0 items-center justify-between gap-3">
-        <Label className="min-w-0 flex-1 text-xs leading-tight text-muted-foreground">
-          {resolvedLabel}
-        </Label>
+      {/* The label goes above the buttons when there is no room next to them. */}
+      <div className="flex h-full min-h-9 min-w-0 flex-wrap content-center items-center justify-end gap-x-3 gap-y-2">
+        <span className="min-w-20 flex-1 text-xs font-medium leading-tight text-muted-foreground">
+          {label}
+        </span>
         <div className="flex shrink-0 items-center gap-1">
           {control !== "incrementButton" ? (
             <Button
@@ -64,16 +61,14 @@ export const ScoreInput = ({
               className="h-9 w-9"
               onClick={handleDecrement}
               disabled={value <= min || disabled}
-              aria-label={`${resolvedLabel} ${t("jury.actions.decrease")}`}
+              aria-label={`${label} ${t("jury.actions.decrease")}`}
             >
               -
             </Button>
           ) : null}
 
           <div className="flex h-9 w-9 items-center justify-center rounded-sm border border-gray-700 bg-background text-center">
-            <Label className="flex items-center justify-center">
-              {value}
-            </Label>
+            <span className="text-sm font-medium leading-none">{value}</span>
           </div>
 
           <Button
@@ -81,7 +76,7 @@ export const ScoreInput = ({
             className="h-9 w-9"
             onClick={handleIncrement}
             disabled={value >= max || disabled}
-            aria-label={`${resolvedLabel} ${t("jury.actions.increase")}`}
+            aria-label={`${label} ${t("jury.actions.increase")}`}
           >
             +
           </Button>

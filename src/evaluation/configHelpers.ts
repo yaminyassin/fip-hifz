@@ -1,20 +1,14 @@
 import { scoreQuestion, type AdjustmentValueMap, type QuestionValueMap } from "./scoringEngine";
 import { canonicalStringify, sha256Hex } from "./configHash";
-import type { CategoryQuestionSlot, EventEvaluationConfigV2 } from "./types";
+import type { Participant } from "../models/models";
+import type {
+  CategoryQuestionSlot,
+  EvaluationScoreV2,
+  EventCategoryDefinition,
+  EventEvaluationConfigV2,
+  JuryEvaluationInputsV2,
+} from "./types";
 
-/**
- * Pure, config-driven helpers shared by every consumer that renders or
- * writes evaluation input state (jury form, hooks, seed/provisioning
- * scripts). These build on top of the committed engine
- * (src/evaluation/scoringEngine.ts) without reimplementing any scoring
- * logic — they only compute defaults and a display-only "would this void
- * the question" check.
- */
-
-/** All-zero (well, all-`min`) question values for every section/input in
- * the config, ordered by nothing in particular (callers order by `order`
- * when rendering). Used to seed a jury's in-progress form state and as the
- * baseline merged with any stored values. */
 export function buildDefaultQuestionValues(
   config: EventEvaluationConfigV2
 ): QuestionValueMap {
@@ -29,8 +23,6 @@ export function buildDefaultQuestionValues(
   return sections;
 }
 
-/** All-`min` participant adjustment values (e.g. the overall bonus slider
- * defaults to 0) for every adjustment/input in the config. */
 export function buildDefaultAdjustmentValues(
   config: EventEvaluationConfigV2
 ): AdjustmentValueMap {
@@ -45,9 +37,10 @@ export function buildDefaultAdjustmentValues(
   return adjustments;
 }
 
-/** Merges partial stored values (which may be missing sections/inputs
- * added to the config after the value was last saved) onto the config's
- * defaults, so the form always has a value for every current input. */
+/**
+ * The config may have got inputs since the values were saved, so the defaults
+ * fill the gaps.
+ */
 export function mergeQuestionValues(
   config: EventEvaluationConfigV2,
   stored: QuestionValueMap | undefined
@@ -74,13 +67,7 @@ export function mergeAdjustmentValues(
   return merged;
 }
 
-/**
- * Whether the current in-progress question values would be voided by a
- * `voidQuestion` override rule, for a generic (non-hardcoded) "this
- * question will score zero" warning highlight in the jury form. Derived
- * entirely from `scoreQuestion`'s `terminalRuleId` plus the config's own
- * rule definitions — never a hardcoded field/threshold.
- */
+/** Whether an override rule would void the question with these values. */
 export function questionWouldVoid(
   config: EventEvaluationConfigV2,
   values: QuestionValueMap
@@ -90,9 +77,6 @@ export function questionWouldVoid(
   return ruleIsVoid(config, result.value.terminalRuleId);
 }
 
-/** Whether a given (already-fired) override rule id is specifically a
- * `voidQuestion` rule, for display purposes (e.g. a "voided" badge on an
- * already-scored question). */
 export function ruleIsVoid(
   config: EventEvaluationConfigV2,
   terminalRuleId: string | null
@@ -102,8 +86,6 @@ export function ruleIsVoid(
   return rule?.action.kind === "voidQuestion";
 }
 
-/** Orders a config record (categories/questionTypes/participantAdjustments)
- * by its `order` field, returning the list of `[id, definition]` pairs. */
 export function orderedEntries<T extends { order: number }>(
   record: Readonly<Record<string, T>>
 ): Array<[string, T]> {
@@ -111,12 +93,7 @@ export function orderedEntries<T extends { order: number }>(
 }
 
 /**
- * A stable, non-cryptographic-strength provenance hash binding a stored V2
- * score/adjustment document to the exact assignment it was scored against
- * (participant, category, and assigned page numbers at write time). Not
- * currently re-verified by the engine on read (see design doc §6, "open
- * risks" — enforcement is a later phase), but stamped on every write so a
- * future reader can detect a stale score after a reassignment/reset.
+ * Ties a stored mark to the participant, category and pages it was given for.
  */
 export async function computeAssignmentHash(
   participantId: string,
@@ -129,16 +106,36 @@ export async function computeAssignmentHash(
 }
 
 /**
- * Picks a random page within a category question slot's authoritative
- * `pageRange` (design doc §4, randomizer row): the range is now the single
- * source of truth, replacing `generateRandomPage`/`getCategoryConfig`/
- * `juzToPageMap` and fixing the prior Juz-overlap bug.
- *
- * Exclusion-exhaustion behavior (design doc §6, "open risks"): if every page
- * in the range has already been used (`excludedPages`), this falls back to
- * a uniform-random page anywhere in the range (reuse), logging a warning,
- * rather than throwing — a competition must still be able to proceed even
- * if a narrow range has been fully exhausted.
+ * Whether a stored document belongs to the evaluation being scored now: this
+ * participant and category, this config, and these assigned pages. The ranking
+ * ignores anything else, so the jury form must ignore it too — otherwise a
+ * juror is told a question is scored when it will not count.
+ */
+export function hasCurrentProvenance(
+  document: Pick<
+    EvaluationScoreV2 | JuryEvaluationInputsV2,
+    | "participantId"
+    | "categoryId"
+    | "configVersion"
+    | "scoringFingerprint"
+    | "algorithmVersion"
+    | "assignmentHash"
+  >,
+  participant: { id: string; category: string },
+  config: EventEvaluationConfigV2,
+  assignmentHash: string
+): boolean {
+  return document.participantId === participant.id &&
+    document.categoryId === participant.category &&
+    document.configVersion === config.configVersion &&
+    document.scoringFingerprint === config.scoringFingerprint &&
+    document.algorithmVersion === config.algorithmVersion &&
+    document.assignmentHash === assignmentHash;
+}
+
+/**
+ * Once every page of the range has been used pages repeat: the competition has
+ * to go on.
  */
 export function pickRandomPageFromSlot(
   slot: CategoryQuestionSlot,
@@ -160,4 +157,16 @@ export function pickRandomPageFromSlot(
   }
 
   return availablePages[Math.floor(Math.random() * availablePages.length)];
+}
+
+/** The page assigned to each question of the participant's category; 0 when it
+ * has not been drawn yet. */
+export function assignedPages(
+  participant: Pick<Participant, "assignedQuestions">,
+  category: Pick<EventCategoryDefinition, "questionCount">
+): number[] {
+  return Array.from(
+    { length: category.questionCount },
+    (_, index) => participant.assignedQuestions?.[index] ?? 0
+  );
 }

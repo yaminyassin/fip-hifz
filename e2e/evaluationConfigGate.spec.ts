@@ -1,14 +1,9 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { seedAuthenticatedSession } from "./auth";
 
 /**
- * Browser-level proof that an event with no valid evaluation config fails
- * closed VISIBLY in the running app (design doc §2, "Gating") — not just
- * that the pure `loadEvaluationConfig` function returns `failClosed` in
- * isolation (see evaluationConfigLoadingSeam.spec.ts for that). Every
- * scored route wraps itself in `<EvaluationConfigGate>`, which renders an
- * explicit error surface instead of the route's content, and never falls
- * through to a hardcoded default config or category.
+ * An event without a valid evaluation config must visibly fail closed: the gate
+ * shows an error in place of the page.
  */
 const UNCONFIGURED_EVENT_ID = "unconfigured-event";
 
@@ -23,9 +18,7 @@ test.describe("EvaluationConfigGate: an unconfigured event fails closed in the a
     await expect(failClosedPanel).toBeVisible();
     await expect(failClosedPanel).toContainText(UNCONFIGURED_EVENT_ID);
 
-    // The gate blocks the route's actual content — no participants table,
-    // no export button, no score data ever renders for this event.
-    await expect(page.locator("table")).toHaveCount(0);
+    await expect(page.getByRole("table")).toHaveCount(0);
   });
 
   test("/randomizer renders the fail-closed error surface instead of the randomizer content", async ({
@@ -52,6 +45,6 @@ test.describe("EvaluationConfigGate: an unconfigured event fails closed in the a
     await page.goto(`/participants?event=demo-2026`);
 
     await expect(page.getByTestId("evaluation-config-gate-fail-closed")).toHaveCount(0);
-    await expect(page.locator("table").first()).toBeVisible();
+    await expect(page.getByRole("table").first()).toBeVisible();
   });
 });

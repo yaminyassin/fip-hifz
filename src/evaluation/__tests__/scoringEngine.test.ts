@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   clamp,
   round2,
@@ -23,9 +23,7 @@ describe("clamp / round2", () => {
 
   it("round2 reproduces ECMAScript Math.round tie direction", () => {
     expect(round2(96.25)).toBe(96.25);
-    // 2.005 * 100 is not exactly 200.5 in binary64 (it's just above), so
-    // this rounds up under ordinary IEEE-754 multiplication — captured here
-    // as a pin against silently swapping in a "true" decimal rounder.
+    // 2.005 * 100 is exactly 200.5 in binary64.
     expect(round2(2.005)).toBe(2.01);
     expect(round2(-0.005)).toBe(-0); // Math.round(-0.5) === -0 in ECMAScript
   });
@@ -169,9 +167,7 @@ describe("F6: scoreJury on an empty assignment/scores", () => {
   const config = buildTrialWeightedConfig();
 
   it("assignedQuestions: [] returns an incomplete-evaluation error, never NaN", () => {
-    // The bug this guards: with zero assigned questions, `questionResults`
-    // is empty and `juryBase = 0 / 0 = NaN` — a "success" result carrying
-    // NaN, rather than an explicit error.
+    // Without questions the average would be 0 / 0.
     const result = scoreJury(config, [], new Map(), { bonus: { amount: 0 } });
     expect(result).toEqual({
       ok: false,
@@ -191,10 +187,7 @@ describe("Engine boundary hardening: duplicate assignments and non-finite aggreg
   const q2: QuestionValueMap = { accuracy: { x: 10, y: 0 }, delivery: { z: 0 } };
 
   it("duplicate assigned question numbers fail closed instead of double-scoring one question", () => {
-    // The assignment list contains a duplicate (1, 1). The map has two entries,
-    // so the size check alone would pass; without the uniqueness guard the loop
-    // would score question 1 twice and silently ignore the map's other entry,
-    // skewing the average.
+    // The map has two entries, so a check of the count alone would pass.
     const result = scoreJury(
       config,
       [1, 1],

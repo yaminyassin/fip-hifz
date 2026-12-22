@@ -1,39 +1,27 @@
-import { firestore } from "@/main";
+import { firestore } from "@/lib/firebase";
 import { doc, getDoc, collection } from "firebase/firestore";
 import { Jury } from "@/models/models";
 import { updateJuryActiveStatus } from "./jury";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
 
+/** Starts a jury session. Null when that jury member no longer exists; rejects
+ * when it could not be found out. */
 export const authenticateJury = async (eventId: string, juryId: string): Promise<Jury | null> => {
-  try {
-    const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-    const juryRef = doc(juryCollection, juryId);
-    const juryDoc = await getDoc(juryRef);
+  const juryRef = doc(collection(firestore, getEventCollectionPath(eventId, "jury")), juryId);
+  const juryDoc = await getDoc(juryRef);
+  if (!juryDoc.exists()) return null;
 
-    if (!juryDoc.exists()) {
-      return null;
-    }
-
-    const jury = {
-      id: juryDoc.id,
-      ...juryDoc.data()
-    } as Jury;
-
-    // Automatically activate the jury member upon successful login
-    await updateJuryActiveStatus(eventId, juryId, true);
-
-    return { ...jury, isActive: true };
-  } catch (error) {
-    console.error("Error authenticating jury:", error);
-    return null;
-  }
+  const data = juryDoc.data() as Jury;
+  // Always active again: on a reload, the page that goes away has just set this
+  // to inactive. It also opens the connection that a later deactivation needs.
+  await updateJuryActiveStatus(eventId, juryId, true);
+  return { ...data, id: juryDoc.id, isActive: true };
 };
 
 const authenticatedJuryStorageKey = (eventId: string): string =>
   `authenticatedJuryId:${eventId}`;
 
-// Jury identity is event-scoped so switching events cannot reuse another
-// event's jury document ID.
+// Per event, because two events can have a juror with the same id.
 export const setAuthenticatedJury = (eventId: string, juryId: string): void => {
   sessionStorage.setItem(authenticatedJuryStorageKey(eventId), juryId);
 };
@@ -46,7 +34,7 @@ export const clearAuthenticatedJury = (eventId: string): void => {
   sessionStorage.removeItem(authenticatedJuryStorageKey(eventId));
 };
 
-/** Deactivates the live jury session without clearing reloadable browser state. */
+/** The login stays, so a reload continues the session. */
 export const deactivateJurySession = async (
   eventId: string,
   juryId: string
@@ -54,21 +42,17 @@ export const deactivateJurySession = async (
   await updateJuryActiveStatus(eventId, juryId, false);
 };
 
-// Logout jury member and automatically deactivate them
 export const logoutJury = async (eventId: string): Promise<void> => {
   try {
     const juryId = getAuthenticatedJury(eventId);
 
     if (juryId) {
-      // Automatically deactivate the jury member upon logout
       await updateJuryActiveStatus(eventId, juryId, false);
     }
 
-    // Clear the authenticated jury from session storage
     clearAuthenticatedJury(eventId);
   } catch (error) {
     console.error("Error during jury logout:", error);
-    // Still clear session storage even if deactivation fails
     clearAuthenticatedJury(eventId);
     throw error;
   }

@@ -1,14 +1,22 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
-  render,
+  render as renderPlain,
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { Jury } from "@/models/models";
 import { JuryLogin } from "./JuryLogin";
+
+function render(ui: ReactElement) {
+  return renderPlain(
+    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
+  );
+}
 
 const mocks = vi.hoisted(() => ({
   authenticateJury: vi.fn(),
@@ -63,6 +71,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/contexts/EventContext", () => ({
   useEvent: () => ({
     currentEvent: "mozambique-2026",
+    isConnected: true,
   }),
 }));
 

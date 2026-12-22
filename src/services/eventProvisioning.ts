@@ -4,12 +4,11 @@ import {
   doc,
   getCountFromServer,
   getDoc,
-  getDocs,
   runTransaction,
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
-import { firestore } from "@/main";
+import { firestore } from "@/lib/firebase";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
 import { stampDraft, type ConfigDraft } from "@/evaluation/configDraft";
 import { normalizeGeneratedIds } from "@/evaluation/configIds";
@@ -26,20 +25,11 @@ import type {
 } from "@/evaluation/types";
 
 /**
- * Writing an event's evaluation config from the browser.
+ * Creates and changes an event's config from the browser.
  *
- * Two invariants govern everything here:
- *
- * 1. AN EVENT IS NEVER PARTIALLY PROVISIONED. The descriptor on
- *    events/{id} and the config at app_config/evaluation must agree or the
- *    event fails closed. They are therefore always written in a single atomic
- *    commit — never descriptor-then-config, which would leave a window where
- *    the event is visibly broken.
- *
- * 2. NOTHING IS PUBLISHED THAT CANNOT BE LOADED. `preflight` runs the real
- *    loadEvaluationConfig against in-memory readers before any write. If the
- *    config would fail closed after publishing, it fails here instead, where
- *    the organizer can still fix it.
+ * The descriptor on the event and the config have to agree, or the event does
+ * not load, so they are always written in one batch. What would not load is
+ * refused before anything is written, see `preflight`.
  */
 
 export function configPathFor(eventId: string): string {
@@ -67,11 +57,8 @@ export type PreflightResult =
   | { ok: false; reason: string; errors: string[] };
 
 /**
- * Stamps a draft, validates it, and then proves it round-trips: the stamped
- * config is fed to the same loader the app uses at runtime, through in-memory
- * readers standing in for Firestore. A config that survives this cannot fail
- * closed for any reason the loader checks — hash mismatch, fingerprint
- * mismatch, descriptor disagreement, or boundary validation.
+ * Puts the stamped config through the app's own loader, with readers from
+ * memory.
  */
 export async function preflight(
   eventId: string,
@@ -106,8 +93,7 @@ export async function preflight(
   });
 
   if (loaded.status !== "ready") {
-    // Reaching here means stamping and validation disagree with the loader,
-    // which is a bug in this module rather than bad operator input.
+    // A bug in this module, not in the organizer's input.
     return {
       ok: false,
       reason: "the configuration would not load after publishing",
@@ -127,14 +113,6 @@ export interface CreateEventParams {
   provisionedAt?: Timestamp;
 }
 
-/**
- * Creates a fully provisioned, immediately scorable event in ONE commit:
- * event document, descriptor, config, and auth settings.
- *
- * This replaces the previous in-app "New Event" path, which wrote only the
- * event document and auth settings and therefore produced an event that
- * failed closed forever with no way to fix it from inside the app.
- */
 export async function createEvent(
   params: CreateEventParams,
   db: Firestore = firestore
@@ -148,8 +126,7 @@ export async function createEvent(
     );
   }
 
-  // Nothing is published yet, so every generated id is free to become a
-  // readable one derived from the label the organizer typed.
+  // Nothing is published yet, so every generated id may change.
   const { draft: named } = normalizeGeneratedIds(params.draft);
 
   const checked = await preflight(params.eventId, named, provisionedAt);
@@ -177,7 +154,6 @@ export async function createEvent(
   return config;
 }
 
-/** How many evaluation documents already exist for an event. */
 export async function countEvaluationDocs(
   eventId: string,
   db: Firestore = firestore
@@ -199,7 +175,6 @@ export async function countEvaluationDocs(
 }
 
 export type EditGuardVerdict =
-  /** Nothing changed. */
   | { kind: "none" }
   /** Safe to publish: no scores exist yet, or the edit is cosmetic. */
   | { kind: "allow"; reason: string }
@@ -211,24 +186,14 @@ export type EditGuardVerdict =
 export interface EditGuardInput {
   published: EventEvaluationConfigV2;
   candidate: EventEvaluationConfigV2;
-  /** Category ids currently in use by at least one participant. */
   categoriesInUse: ReadonlySet<string>;
-  /** Category ids where at least one participant already has assigned questions. */
   categoriesWithAssignments: ReadonlySet<string>;
   evaluationDocumentCount: number;
 }
 
 /**
- * Decides whether a config edit may be published.
- *
- * The dangerous case this exists for: republishing a config changes its
- * scoringFingerprint, and useParticipants rejects every score stamped with
- * the old one. Without a guard, an organizer fixing a weight mid-competition
- * silently empties the ranking.
- *
- * Cosmetic edits are exempt because the fingerprint deliberately ignores
- * presentation (see configSemantics.ts) — a renamed label leaves every
- * recorded score valid.
+ * Decides whether a changed config may be published. Changed rules invalidate
+ * every recorded score; changed labels do not, see configSemantics.ts.
  */
 export function evaluateEditGuard(input: EditGuardInput): EditGuardVerdict {
   const change: ConfigChangeKind = classifyConfigChange(
@@ -237,8 +202,7 @@ export function evaluateEditGuard(input: EditGuardInput): EditGuardVerdict {
   );
   if (change === "none") return { kind: "none" };
 
-  // Structural blocks apply regardless of whether scores exist: they strand
-  // participants rather than merely invalidating scores.
+  // These would strand participants, whether there are scores or not.
   for (const categoryId of input.categoriesInUse) {
     if (!(categoryId in input.candidate.categories)) {
       return {
@@ -291,9 +255,8 @@ export function evaluateEditGuard(input: EditGuardInput): EditGuardVerdict {
 }
 
 /**
- * Publishes a revised config with a compare-and-set on the CURRENTLY stored
- * contentHash, so two operators editing the same event cannot silently
- * overwrite each other. The descriptor and config are updated together.
+ * Compares the stored hash first, so that two organizers cannot overwrite each
+ * other.
  */
 export async function publishRevision(
   eventId: string,
@@ -301,10 +264,7 @@ export async function publishRevision(
   expectedContentHash: string,
   db: Firestore = firestore,
   provisionedAt: Timestamp = Timestamp.now(),
-  /** Ids in the currently published config. These are frozen: score documents
-   * reference categoryId and assignment hashes are computed over it, so a
-   * published id can never be renamed. Rows added since publication still
-   * carry generated ids and do get readable ones. */
+  /** Scores refer to these ids, so they are never renamed. */
   publishedIds: ReadonlySet<string> = new Set()
 ): Promise<EventEvaluationConfigV2> {
   const { draft: named } = normalizeGeneratedIds(draft, publishedIds);
@@ -350,10 +310,8 @@ export async function publishRevision(
 }
 
 /**
- * One-way freeze. Once set, firestore.rules refuses any further write to the
- * descriptor or the config document — including from this app. There is
- * deliberately no unlock: the point is that a config cannot change under a
- * competition that is already being scored.
+ * Cannot be undone: firestore.rules refuses every later change, so the config
+ * cannot change under a competition that is being scored.
  */
 export async function lockConfig(
   eventId: string,
@@ -361,36 +319,4 @@ export async function lockConfig(
 ): Promise<void> {
   const { updateDoc } = await import("firebase/firestore");
   await updateDoc(doc(db, "events", eventId), { configLocked: true });
-}
-
-/**
- * Deletes every recorded evaluation document for an event — the "re-enter
- * everything under the new rules" half of a rescore. Destructive and not
- * atomic across batches; deletion is idempotent so an interrupted run
- * completes on a retry.
- */
-export async function resetEvaluation(
-  eventId: string,
-  db: Firestore = firestore
-): Promise<number> {
-  const FIRESTORE_BATCH_LIMIT = 500;
-  let deleted = 0;
-  for (const collectionName of [
-    EVALUATION_SCORES_COLLECTION,
-    JURY_EVALUATION_INPUTS_COLLECTION,
-  ]) {
-    const snapshot = await getDocs(
-      collection(db, getEventCollectionPath(eventId, collectionName))
-    );
-    const refs = snapshot.docs.map((d) => d.ref);
-    for (let start = 0; start < refs.length; start += FIRESTORE_BATCH_LIMIT) {
-      const batch = writeBatch(db);
-      for (const ref of refs.slice(start, start + FIRESTORE_BATCH_LIMIT)) {
-        batch.delete(ref);
-      }
-      await batch.commit();
-      deleted += Math.min(FIRESTORE_BATCH_LIMIT, refs.length - start);
-    }
-  }
-  return deleted;
 }

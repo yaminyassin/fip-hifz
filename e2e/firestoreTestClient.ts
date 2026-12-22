@@ -1,14 +1,10 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
-
-const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID ?? "demo-fip-hifz";
-const EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
+import { EMULATOR_HOST, PROJECT_ID } from "./worker";
 
 /**
- * A Firestore client connected to the emulator, for use directly from
- * Playwright test bodies (Node context) to mutate fixture data mid-test —
- * e.g. simulating a jury/admin action that the app under test should react
- * to via its onSnapshot listeners.
+ * A client on the emulator, for tests that change data the way another device
+ * would.
  */
 export function getEmulatorFirestore() {
   const app = getApps().length
@@ -19,8 +15,7 @@ export function getEmulatorFirestore() {
   const [host, portRaw] = EMULATOR_HOST.split(":");
   const port = Number(portRaw ?? "8080");
 
-  // connectFirestoreEmulator throws if called more than once on the same
-  // instance; guard with a module-level flag.
+  // connectFirestoreEmulator throws when it is called twice for one instance.
   if (!connectedInstances.has(firestore)) {
     connectFirestoreEmulator(firestore, host, port);
     connectedInstances.add(firestore);

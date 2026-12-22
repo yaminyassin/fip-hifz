@@ -1,3 +1,6 @@
+import { useMutation } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/shadcn/button";
 import {
   Table,
   TableBody,
@@ -6,125 +9,127 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/shadcn/table";
-import { Button } from "@/components/shadcn/button";
-import { useTranslation } from "react-i18next";
+import { useEvent } from "@/contexts/EventContext";
 import { useJuryMembers } from "@/hooks/useJuryMembers";
+import { describeError } from "@/lib/describeError";
+import { notifyError, notifySuccess, NOTIFY_KEYS } from "@/lib/notify";
+import type { Jury } from "@/models/models";
 import {
-  updateJuryActiveStatus,
   setAllJuryActive,
+  updateJuryActiveStatus,
   updateJuryEvaluationStatus,
 } from "@/services/jury";
-import { useEvent } from "@/contexts/EventContext";
-import { notifyError, notifySuccess, NOTIFY_KEYS } from "@/lib/notify";
-import { useState } from "react";
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function JuryRow({ jury, eventId }: { jury: Jury; eventId: string }) {
+  const { t } = useTranslation();
+
+  const notifyFailure = (title: string, error: Error) => {
+    console.error("Error updating jury member:", error);
+    notifyError({
+      key: NOTIFY_KEYS.juryManage,
+      title,
+      description: t("admin.jury.actionFailedDesc", { name: jury.name, reason: describeError(error, t) }),
+    });
+  };
+
+  const setActive = useMutation({
+    mutationFn: (isActive: boolean) => updateJuryActiveStatus(eventId, jury.id, isActive),
+    onSuccess: (_result, isActive) => {
+      notifySuccess({
+        key: NOTIFY_KEYS.juryManage,
+        title: t("admin.jury.activeStatusUpdatedTitle"),
+        description: isActive
+          ? t("admin.jury.activatedDesc", { name: jury.name })
+          : t("admin.jury.deactivatedDesc", { name: jury.name }),
+      });
+    },
+    onError: (error) => notifyFailure(t("admin.jury.activeStatusFailedTitle"), error),
+  });
+
+  const setFinished = useMutation({
+    mutationFn: (hasFinished: boolean) =>
+      updateJuryEvaluationStatus(eventId, jury.id, hasFinished),
+    onSuccess: () => {
+      notifySuccess({
+        key: NOTIFY_KEYS.juryManage,
+        title: t("admin.jury.evaluationStatusUpdatedTitle"),
+        description: t("admin.jury.evaluationStatusUpdatedDesc", { name: jury.name }),
+      });
+    },
+    onError: (error) => notifyFailure(t("admin.jury.evaluationStatusFailedTitle"), error),
+  });
+
+  return (
+    <TableRow>
+      <TableCell className="font-medium">{jury.name}</TableCell>
+      <TableCell>
+        {t("jury.question")} {jury.currentQuestion}
+      </TableCell>
+      <TableCell>
+        <button
+          type="button"
+          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors hover:opacity-80 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 ${
+            jury.hasFinishedEvaluating
+              ? "bg-green-100 text-green-800 hover:bg-green-200"
+              : "bg-yellow-100 text-yellow-800 hover:bg-yellow-200"
+          }`}
+          disabled={setFinished.isPending}
+          onClick={() => setFinished.mutate(!jury.hasFinishedEvaluating)}
+          aria-label={`Toggle evaluation status for ${jury.name}. Current status: ${
+            jury.hasFinishedEvaluating ? "completed" : "in progress"
+          }`}
+        >
+          {setFinished.isPending
+            ? t("common.updating")
+            : jury.hasFinishedEvaluating
+              ? t("jury.actions.completed")
+              : t("jury.messages.inProgress")}
+        </button>
+      </TableCell>
+      <TableCell>
+        <Button
+          onClick={() => setActive.mutate(!jury.isActive)}
+          disabled={setActive.isPending}
+          variant={jury.isActive ? "destructive" : "default"}
+          size="sm"
+          className={
+            jury.isActive ? "bg-red-500 hover:bg-red-600" : "bg-green-500 hover:bg-green-600"
+          }
+        >
+          {setActive.isPending
+            ? t("common.updating")
+            : jury.isActive
+              ? t("admin.actions.deactivate")
+              : t("admin.actions.activate")}
+        </Button>
+      </TableCell>
+    </TableRow>
+  );
 }
 
 export const JuryTable = () => {
   const { t } = useTranslation();
   const { currentEvent } = useEvent();
-  const { data: juryMembers, isLoading } = useJuryMembers();
-  const [isUpdating, setIsUpdating] = useState<string | null>(null);
-  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
-  const [isUpdatingEvaluation, setIsUpdatingEvaluation] = useState<
-    string | null
-  >(null);
+  const { data: juryMembers = [], isLoading } = useJuryMembers();
 
-  const handleToggleActive = async (
-    juryId: string,
-    currentStatus: boolean,
-    juryName: string
-  ) => {
-    if (!currentEvent) return;
-    setIsUpdating(juryId);
-    try {
-      await updateJuryActiveStatus(currentEvent, juryId, !currentStatus);
-      notifySuccess({
-        key: NOTIFY_KEYS.juryManage,
-        title: t("admin.jury.activeStatusUpdatedTitle"),
-        description: currentStatus
-          ? t("admin.jury.deactivatedDesc", { name: juryName })
-          : t("admin.jury.activatedDesc", { name: juryName }),
-      });
-    } catch (error) {
-      console.error("Error updating jury active status:", error);
-      notifyError({
-        key: NOTIFY_KEYS.juryManage,
-        title: t("admin.jury.activeStatusFailedTitle"),
-        description: t("admin.jury.actionFailedDesc", {
-          name: juryName,
-          reason: errorMessage(error),
-        }),
-      });
-    } finally {
-      setIsUpdating(null);
-    }
-  };
-
-  const handleToggleEvaluationStatus = async (
-    juryId: string,
-    currentStatus: boolean,
-    juryName: string
-  ) => {
-    if (!currentEvent) return;
-    setIsUpdatingEvaluation(juryId);
-    try {
-      await updateJuryEvaluationStatus(currentEvent, juryId, !currentStatus);
-      notifySuccess({
-        key: NOTIFY_KEYS.juryManage,
-        title: t("admin.jury.evaluationStatusUpdatedTitle"),
-        description: t("admin.jury.evaluationStatusUpdatedDesc", { name: juryName }),
-      });
-    } catch (error) {
-      console.error("Error updating jury evaluation status:", error);
-      notifyError({
-        key: NOTIFY_KEYS.juryManage,
-        title: t("admin.jury.evaluationStatusFailedTitle"),
-        description: t("admin.jury.actionFailedDesc", {
-          name: juryName,
-          reason: errorMessage(error),
-        }),
-      });
-    } finally {
-      setIsUpdatingEvaluation(null);
-    }
-  };
-
-  const handleSetAllActive = async () => {
-    if (!currentEvent) return;
-    setIsBulkUpdating(true);
-    try {
-      await setAllJuryActive(currentEvent, true);
+  const activateAll = useMutation({
+    mutationFn: (eventId: string) => setAllJuryActive(eventId, true),
+    onSuccess: () => {
       notifySuccess({
         key: NOTIFY_KEYS.juryManage,
         title: t("admin.jury.allActivatedTitle"),
         description: t("admin.jury.allActivatedDesc"),
       });
-    } catch (error) {
+    },
+    onError: (error) => {
       console.error("Error setting all jury active:", error);
       notifyError({
         key: NOTIFY_KEYS.juryManage,
         title: t("admin.jury.allActivatedFailedTitle"),
-        description: t("admin.jury.bulkFailedDesc", { reason: errorMessage(error) }),
+        description: t("admin.jury.bulkFailedDesc", { reason: describeError(error, t) }),
       });
-    } finally {
-      setIsBulkUpdating(false);
-    }
-  };
-
-  const handleKeyDown = (
-    event: React.KeyboardEvent,
-    juryId: string,
-    currentStatus: boolean,
-    juryName: string
-  ) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      handleToggleEvaluationStatus(juryId, currentStatus, juryName);
-    }
-  };
+    },
+  });
 
   if (isLoading) {
     return (
@@ -136,18 +141,14 @@ export const JuryTable = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h3 className="text-lg font-semibold">
-          {t("admin.table.juryMembers")}
-        </h3>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h3 className="text-lg font-semibold">{t("admin.table.juryMembers")}</h3>
         <Button
-          onClick={handleSetAllActive}
-          disabled={isBulkUpdating}
+          onClick={() => currentEvent && activateAll.mutate(currentEvent)}
+          disabled={activateAll.isPending}
           className="bg-green-600 hover:bg-green-700"
         >
-          {isBulkUpdating
-            ? t("common.loading")
-            : t("admin.actions.setAllActive")}
+          {activateAll.isPending ? t("common.loading") : t("admin.actions.setAllActive")}
         </Button>
       </div>
 
@@ -162,70 +163,10 @@ export const JuryTable = () => {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {juryMembers?.map((jury) => (
-              <TableRow key={jury.id}>
-                <TableCell className="font-medium">{jury.name}</TableCell>
-                <TableCell>
-                  {t("jury.question")} {jury.currentQuestion}
-                </TableCell>
-                <TableCell>
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 ${
-                      jury.hasFinishedEvaluating
-                        ? "bg-green-100 text-green-800 hover:bg-green-200"
-                        : "bg-yellow-100 text-yellow-800 hover:bg-yellow-200"
-                    } ${isUpdatingEvaluation === jury.id ? "opacity-50 cursor-not-allowed" : ""}`}
-                    onClick={() =>
-                      handleToggleEvaluationStatus(
-                        jury.id,
-                        jury.hasFinishedEvaluating,
-                        jury.name
-                      )
-                    }
-                    onKeyDown={(event) =>
-                      handleKeyDown(
-                        event,
-                        jury.id,
-                        jury.hasFinishedEvaluating,
-                        jury.name
-                      )
-                    }
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`Toggle evaluation status for ${jury.name}. Current status: ${
-                      jury.hasFinishedEvaluating ? "completed" : "in progress"
-                    }`}
-                  >
-                    {isUpdatingEvaluation === jury.id
-                      ? t("common.updating")
-                      : jury.hasFinishedEvaluating
-                        ? t("jury.actions.completed")
-                        : t("jury.messages.inProgress")}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <Button
-                    onClick={() =>
-                      handleToggleActive(jury.id, jury.isActive, jury.name)
-                    }
-                    disabled={isUpdating === jury.id}
-                    variant={jury.isActive ? "destructive" : "default"}
-                    size="sm"
-                    className={
-                      jury.isActive
-                        ? "bg-red-500 hover:bg-red-600"
-                        : "bg-green-500 hover:bg-green-600"
-                    }
-                  >
-                    {isUpdating === jury.id
-                      ? t("common.updating")
-                      : jury.isActive
-                        ? t("admin.actions.deactivate")
-                        : t("admin.actions.activate")}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
+            {currentEvent &&
+              juryMembers.map((jury) => (
+                <JuryRow key={jury.id} jury={jury} eventId={currentEvent} />
+              ))}
           </TableBody>
         </Table>
       </div>

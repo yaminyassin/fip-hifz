@@ -1,19 +1,17 @@
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useJuryMembers } from "@/hooks/useJuryMembers";
-import { Jury } from "@/models/models";
+import type { Jury } from "@/models/models";
 import { Button } from "@/components/shadcn/button";
 import { JuryForm } from "./JuryForm";
 import { deleteJury } from "@/services/jury";
 import { useEvent } from "@/contexts/EventContext";
-import { PlusCircle, Edit, Trash, X } from "lucide-react";
-import { Card } from "@/components/shadcn/card";
+import { describeError } from "@/lib/describeError";
+import { notifyError, NOTIFY_KEYS } from "@/lib/notify";
+import { PlusCircle, Edit, Trash } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/shadcn/input";
-
-// Function to get fallback text when translations are missing
-const getFallbackText = (key: string, defaultText: string) => {
-  return key.startsWith("admin.jury") ? defaultText : key;
-};
 
 export const JuryManagement = () => {
   const { t } = useTranslation();
@@ -38,25 +36,24 @@ export const JuryManagement = () => {
     setShowAddForm(true);
   };
 
-  const handleDeleteClick = async (id: string) => {
-    if (!currentEvent) return;
-    if (
-      window.confirm(
-        getFallbackText(
-          t("admin.jury.confirmDelete"),
-          "Are you sure you want to delete this jury member? This action cannot be undone."
-        )
-      )
-    ) {
-      try {
-        // No need to manually update the cache first
-        // Just perform the delete operation and let Firestore listener handle the update
-        await deleteJury(currentEvent, id);
-      } catch (error) {
-        console.error("Error deleting jury member:", error);
-        // Could add error handling UI here
-      }
-    }
+  // The listener in useJuryMembers takes the deleted member off the list.
+  const deleteMutation = useMutation({
+    mutationFn: async (jury: Jury) => {
+      if (!currentEvent) throw new Error("No event selected");
+      await deleteJury(currentEvent, jury.id);
+    },
+    onError: (error, jury) => {
+      console.error("Error deleting jury member:", error);
+      notifyError({
+        key: NOTIFY_KEYS.juryManage,
+        title: t("admin.jury.deleteFailedTitle"),
+        description: t("admin.jury.actionFailedDesc", { name: jury.name, reason: describeError(error, t) }),
+      });
+    },
+  });
+
+  const handleDeleteClick = (jury: Jury) => {
+    if (window.confirm(t("admin.jury.confirmDelete"))) deleteMutation.mutate(jury);
   };
 
   const handleFormClose = () => {
@@ -66,60 +63,51 @@ export const JuryManagement = () => {
 
   if (isLoading) {
     return (
-      <div className="p-4 text-center">{t("common.loading", "Loading...")}</div>
+      <div className="p-4 text-center">{t("common.loading")}</div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Header with buttons */}
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-semibold">
-          {getFallbackText(t("admin.jury.title"), "Jury Management")}
+          {t("admin.jury.title")}
         </h2>
         <div className="flex space-x-4">
           <Button
             onClick={handleAddNewClick}
-            className="flex items-center gap-2 border-2 border-primary shadow-sm"
+            className="flex items-center gap-2 border-2 border-primary shadow-xs"
           >
             <PlusCircle className="w-4 h-4" />
-            {getFallbackText(t("admin.jury.addNew"), "Add New Jury Member")}
+            {t("admin.jury.addNew")}
           </Button>
         </div>
       </div>
 
-      {/* Search */}
       <div className="relative w-full md:w-72">
         <Input
-          placeholder={getFallbackText(
-            t("admin.jury.search"),
-            "Search jury members..."
-          )}
+          placeholder={t("admin.jury.search")}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="w-full"
         />
       </div>
 
-      {/* Jury Members Table */}
       <div className="overflow-x-auto">
         <table className="w-full divide-y divide-gray-200">
           <thead className="bg-muted">
             <tr>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                {getFallbackText(t("admin.jury.table.name"), "Name")}
+                {t("admin.jury.table.name")}
               </th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                {getFallbackText(
-                  t("admin.jury.table.currentQuestion"),
-                  "Current Question"
-                )}
+                {t("admin.jury.table.currentQuestion")}
               </th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                {getFallbackText(t("admin.jury.table.status"), "Status")}
+                {t("admin.jury.table.status")}
               </th>
               <th className="px-4 py-3 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                {getFallbackText(t("admin.jury.table.actions"), "Actions")}
+                {t("admin.jury.table.actions")}
               </th>
             </tr>
           </thead>
@@ -130,10 +118,7 @@ export const JuryManagement = () => {
                   colSpan={4}
                   className="px-4 py-4 text-center text-sm text-muted-foreground"
                 >
-                  {getFallbackText(
-                    t("admin.jury.noJuryMembers"),
-                    "No jury members found"
-                  )}
+                  {t("admin.jury.noJuryMembers")}
                 </td>
               </tr>
             ) : (
@@ -154,8 +139,8 @@ export const JuryManagement = () => {
                       }`}
                     >
                       {jury.hasFinishedEvaluating
-                        ? t("jury.actions.completed", "Completed")
-                        : t("jury.messages.inProgress", "In Progress")}
+                        ? t("jury.actions.completed")
+                        : t("jury.messages.inProgress")}
                     </span>
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap text-sm text-right">
@@ -165,16 +150,16 @@ export const JuryManagement = () => {
                         size="sm"
                         onClick={() => handleEditClick(jury)}
                         className="h-8 w-8 p-0 border-2"
-                        aria-label={t("common.edit", "Edit")}
+                        aria-label={t("common.edit")}
                       >
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleDeleteClick(jury.id)}
+                        onClick={() => handleDeleteClick(jury)}
                         className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 border-2 border-red-200 hover:border-red-500"
-                        aria-label={t("common.delete", "Delete")}
+                        aria-label={t("common.delete")}
                       >
                         <Trash className="h-4 w-4" />
                       </Button>
@@ -187,26 +172,17 @@ export const JuryManagement = () => {
         </table>
       </div>
 
-      {/* Add/Edit Form Modal */}
       {showAddForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <Card className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 relative border-2 shadow-lg">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleFormClose}
-              className="absolute top-2 right-2 h-8 w-8 p-0 border-2"
-              aria-label={t("common.close", "Close")}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-            <JuryForm
-              jury={editingJury || undefined}
-              onSuccess={handleFormClose}
-              onCancel={handleFormClose}
-            />
-          </Card>
-        </div>
+        <Modal
+          title={editingJury ? t("admin.jury.editJury") : t("admin.jury.addNewJury")}
+          onClose={handleFormClose}
+        >
+          <JuryForm
+            jury={editingJury || undefined}
+            onSuccess={handleFormClose}
+            onCancel={handleFormClose}
+          />
+        </Modal>
       )}
     </div>
   );

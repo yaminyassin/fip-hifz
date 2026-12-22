@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { editorReducer, type EditorAction } from "@/components/config-editor/editorReducer";
 import { emptyDraft, stampDraft, type ConfigDraft } from "../configDraft";
@@ -15,7 +15,6 @@ function apply(draft: ConfigDraft, ...actions: EditorAction[]): ConfigDraft {
   return actions.reduce(editorReducer, draft);
 }
 
-/** Builds the Porto-2027-shaped draft the way the editor actually would. */
 function buildPortoDraft(): ConfigDraft {
   const draft = apply(
     emptyDraft("porto-2027-v1"),
@@ -156,9 +155,7 @@ describe("published ids are frozen", () => {
     const { draft: published } = normalizeGeneratedIds(buildPortoDraft());
     const publishedIds = collectConfigIds(published);
 
-    // The organizer renames a category AFTER publishing. Its id must not move:
-    // every recorded score references categoryId, and assignment hashes are
-    // computed over it.
+    // Scores refer to a published id, so it must not follow the label.
     const renamed = apply(published, {
       type: "setCategoryLabel",
       categoryId: "juz_30",

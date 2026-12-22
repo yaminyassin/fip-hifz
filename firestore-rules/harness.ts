@@ -1,5 +1,5 @@
-import { readFileSync } from "fs";
-import path from "path";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
@@ -7,28 +7,22 @@ import {
 import { Timestamp, type Firestore } from "firebase/firestore";
 
 /**
- * Harness for the firestore.rules unit tests.
+ * These tests have an emulator of their own on port 8085 (firebase.rules.json);
+ * 8080 is the browser tests' and 8082 the one of journey-up.sh.
  *
- * These tests run against a DEDICATED emulator on port 8085 (firebase.rules.json)
- * so they never collide with the e2e emulator on 8080 or the interactive
- * journey emulator on 8082. (8081 is deliberately avoided — it is occupied by
- * an unrelated local service on at least one dev machine.)
- *
- * Every context here is UNAUTHENTICATED, because the ruleset makes no identity
- * assertions — auth is deferred. The contract under test is document SHAPE and
- * path reachability, not who is asking.
+ * Clients are not signed in: the rules check what is written, not who is
+ * asking.
  */
 
 const PROJECT_ID = "demo-fip-hifz-rules";
 
 /**
- * RULES_FILE exists so the suite's teeth can be verified: pointing it at a
- * permissive ruleset MUST make a large number of these tests fail. A rules
- * suite that passes against allow-all is testing nothing.
+ * Point RULES_FILE at a permissive ruleset to see that these tests can fail:
+ *
  *   RULES_FILE=firestore-rules/allow-all.fixture.rules npm run test:rules
  */
 const RULES_PATH = path.resolve(
-  __dirname,
+  import.meta.dirname,
   "..",
   process.env.RULES_FILE ?? "firestore.rules"
 );
@@ -54,13 +48,12 @@ export async function teardownTestEnv(): Promise<void> {
   cached = null;
 }
 
-/** A client subject to the rules — this is what the app is. */
 export async function db(): Promise<Firestore> {
   const env = await getTestEnv();
   return env.unauthenticatedContext().firestore() as unknown as Firestore;
 }
 
-/** Seeds fixture data with rules bypassed, the way the Admin SDK does. */
+/** Writes data with the rules bypassed, like the Admin SDK does. */
 export async function seed(
   fn: (db: Firestore) => Promise<void>
 ): Promise<void> {
@@ -75,11 +68,8 @@ export async function clearData(): Promise<void> {
   await env.clearFirestore();
 }
 
-// ---------- canonical fixture documents ----------
-//
-// These mirror what the app and the production data actually contain. Tests
-// mutate a spread copy so a field-level violation is expressed as a one-line
-// override and the reader can see exactly what is being violated.
+// These mirror the production data. Tests change a copy, so that one line shows
+// what is being violated.
 
 export const EVENT_ID = "rules-test-event";
 
@@ -161,9 +151,8 @@ export const evaluationConfig = {
 };
 
 /**
- * The 13 fields present on all 206 production participant documents, plus the
- * optional ones the app writes. Legacy documents lack evaluationStarted and
- * usually createdAt — that is the case the required-field list must tolerate.
+ * The 13 fields that every production participant has, plus the optional ones
+ * the app writes.
  */
 export const participantDoc = {
   name: "Amina Rahman",
@@ -227,7 +216,6 @@ export const juryInputsDoc = {
   source: { kind: "nativeV2" },
 };
 
-/** Seeds a complete, scorable event: descriptor, config, participant, jury. */
 export async function seedEvent(overrides?: {
   event?: Record<string, unknown>;
 }): Promise<void> {
@@ -235,7 +223,7 @@ export async function seedEvent(overrides?: {
   await seed(async (d) => {
     await setDoc(doc(d, "events", EVENT_ID), {
       ...eventDoc,
-      ...(overrides?.event ?? {}),
+      ...overrides?.event,
     });
     await setDoc(
       doc(d, "events", EVENT_ID, "app_config", "evaluation"),

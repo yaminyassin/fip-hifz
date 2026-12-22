@@ -10,7 +10,6 @@ interface SectionProps {
   disabled?: boolean;
 }
 
-/** Scoring: the arithmetic frame every question is scored inside. */
 export function ScoringSection({ draft, dispatch, disabled }: SectionProps) {
   const { t } = useTranslation();
   const s = draft.scoring;
@@ -109,7 +108,6 @@ export function ScoringSection({ draft, dispatch, disabled }: SectionProps) {
   );
 }
 
-/** Question types: the sections a juror fills in for every question. */
 export function QuestionTypesSection({ draft, dispatch, disabled }: SectionProps) {
   const { t } = useTranslation();
   const questionTypes = Object.values(draft.questionTypes).sort(
@@ -396,7 +394,6 @@ export function QuestionTypesSection({ draft, dispatch, disabled }: SectionProps
   );
 }
 
-/** Categories: who competes, and which pages each question is drawn from. */
 export function CategoriesSection({ draft, dispatch, disabled }: SectionProps) {
   const { t } = useTranslation();
   const categories = Object.values(draft.categories).sort(

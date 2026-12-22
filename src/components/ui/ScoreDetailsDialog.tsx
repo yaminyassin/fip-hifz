@@ -6,9 +6,9 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/shadcn/card";
-import { Button } from "@/components/shadcn/button";
-import { X, CheckCircle2, BarChart3, FileText } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+import { CheckCircle2, BarChart3, FileText } from "lucide-react";
+import { useState } from "react";
 import {
   Select,
   SelectTrigger,
@@ -19,36 +19,15 @@ import {
 import { useJuryMembers } from "@/hooks/useJuryMembers";
 import { useEvent } from "@/contexts/EventContext";
 import { orderedEntries, ruleIsVoid } from "@/evaluation/configHelpers";
+import { countExpectedJuries } from "@/lib/participantScores";
 import type { JuryScoreResult } from "@/evaluation/scoringEngine";
 import type { EventEvaluationConfigV2 } from "@/evaluation/types";
 import type { ParticipantWithScores } from "@/hooks/useParticipants";
 
 interface ScoreDetailsDialogProps {
   participant: ParticipantWithScores;
-  isOpen: boolean;
   onClose: () => void;
 }
-
-const DialogRoot = ({
-  children,
-  open,
-}: {
-  children: React.ReactNode;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div
-        className="bg-background rounded-lg max-w-3xl w-full max-h-[90vh] overflow-auto p-6"
-        data-testid="score-details-dialog"
-      >
-        {children}
-      </div>
-    </div>
-  );
-};
 
 interface PerQuestionRow {
   questionNumber: number;
@@ -64,10 +43,7 @@ interface Aggregate {
   perQuestion: PerQuestionRow[];
 }
 
-/** Averages one or more `JuryScoreResult`s (a single jury's exact result, or
- * every jury's results for an "average of all" view) into one display-ready
- * shape — no hardcoded section names, purely driven by whatever sections
- * exist in each result's `sectionImpacts`. */
+/** The average of one or more jury results, section by section. */
 function aggregateResults(
   config: EventEvaluationConfigV2,
   results: readonly JuryScoreResult[]
@@ -132,7 +108,6 @@ function getScoreColor(score: number): string {
 
 export const ScoreDetailsDialog = ({
   participant,
-  isOpen,
   onClose,
 }: ScoreDetailsDialogProps) => {
   const { t } = useTranslation();
@@ -141,29 +116,19 @@ export const ScoreDetailsDialog = ({
   const [selectedJuryId, setSelectedJuryId] = useState<string>("average");
   const [activeTab, setActiveTab] = useState<"overview" | "per-question">("overview");
 
-  const juryIds = useMemo(() => participant.juryIds ?? [], [participant.juryIds]);
+  const { juryIds, juryResults } = participant;
 
-  // Counted vs expected. A jury that left any question unscored is dropped
-  // from the average by `computeParticipantScoring`, so a short count here is
-  // the visible symptom of an evaluation that was concluded incomplete.
-  const expectedJuryCount = useMemo(
-    () => juryMembers.filter((jury) => jury.isActive).length,
-    [juryMembers]
+  // Fewer are counted when a jury finished without scoring every question.
+  const expectedJuryCount = countExpectedJuries(
+    participant,
+    juryMembers.filter((jury) => jury.isActive).map(({ id }) => id)
   );
   const juryCountIsShort = expectedJuryCount > 0 && juryIds.length < expectedJuryCount;
 
-  const selectedResults = useMemo(() => {
-    if (selectedJuryId === "average") {
-      return juryIds.map((id) => participant.juryResults[id]).filter(Boolean);
-    }
-    const single = participant.juryResults[selectedJuryId];
-    return single ? [single] : [];
-  }, [selectedJuryId, juryIds, participant.juryResults]);
-
-  const aggregate = useMemo(
-    () => (evaluationConfig ? aggregateResults(evaluationConfig, selectedResults) : null),
-    [evaluationConfig, selectedResults]
-  );
+  const selectedResults = (selectedJuryId === "average" ? juryIds : [selectedJuryId])
+    .map((id) => juryResults[id])
+    .filter(Boolean);
+  const aggregate = evaluationConfig ? aggregateResults(evaluationConfig, selectedResults) : null;
 
   const juryName =
     selectedJuryId === "average"
@@ -173,17 +138,14 @@ export const ScoreDetailsDialog = ({
 
   if (!evaluationConfig || !aggregate) {
     return (
-      <DialogRoot open={isOpen} onOpenChange={onClose}>
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-semibold">
-            {t("participants.visualizations.title")} - {participant.name}
-          </h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("actions.close")}>
-            <X className="h-5 w-5" />
-          </Button>
-        </div>
-        <p>{t("messages.noData")}</p>
-      </DialogRoot>
+      <Modal
+        title={`${t("participants.visualizations.title")} - ${participant.name}`}
+        onClose={onClose}
+        className="max-w-3xl"
+        data-testid="score-details-dialog"
+      >
+        <p>{t("jury.messages.noData")}</p>
+      </Modal>
     );
   }
 
@@ -359,10 +321,14 @@ export const ScoreDetailsDialog = ({
   );
 
   return (
-    <DialogRoot open={isOpen} onOpenChange={onClose}>
-      <div className="flex justify-between items-center mb-6 pb-4 border-b">
+    <Modal
+      title={participant.name}
+      onClose={onClose}
+      className="max-w-3xl"
+      data-testid="score-details-dialog"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">{participant.name}</h2>
           <p className="text-sm text-muted-foreground">
             {t("participants.visualizations.title")} - {juryName}
           </p>
@@ -380,27 +346,22 @@ export const ScoreDetailsDialog = ({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <Select value={selectedJuryId} onValueChange={setSelectedJuryId}>
-            <SelectTrigger className="w-[200px]" aria-label={t("filter.byJury")}>
-              <SelectValue placeholder={t("filter.selectJury")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="average">{t("jury.scoreSummary.averageOfAll")}</SelectItem>
-              {juryIds.map((id) => {
-                const jury = juryMembers.find((j) => j.id === id);
-                return (
-                  <SelectItem key={id} value={id}>
-                    {jury?.name || t("jury.scoreSummary.juryMember", { id })}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("actions.close")}>
-            <X className="h-5 w-5" />
-          </Button>
-        </div>
+        <Select value={selectedJuryId} onValueChange={setSelectedJuryId}>
+          <SelectTrigger className="w-[200px]" aria-label={t("filter.byJury")}>
+            <SelectValue placeholder={t("filter.selectJury")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="average">{t("jury.scoreSummary.averageOfAll")}</SelectItem>
+            {juryIds.map((id) => {
+              const jury = juryMembers.find((j) => j.id === id);
+              return (
+                <SelectItem key={id} value={id}>
+                  {jury?.name || t("jury.scoreSummary.juryMember", { id })}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="flex space-x-1 rounded-lg bg-muted p-1 mb-6">
@@ -408,7 +369,7 @@ export const ScoreDetailsDialog = ({
           onClick={() => setActiveTab("overview")}
           className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-all ${
             activeTab === "overview"
-              ? "bg-background text-foreground shadow-sm"
+              ? "bg-background text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -419,7 +380,7 @@ export const ScoreDetailsDialog = ({
           onClick={() => setActiveTab("per-question")}
           className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-all ${
             activeTab === "per-question"
-              ? "bg-background text-foreground shadow-sm"
+              ? "bg-background text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -430,6 +391,6 @@ export const ScoreDetailsDialog = ({
 
       {activeTab === "overview" && renderOverviewTab()}
       {activeTab === "per-question" && renderPerQuestionTab()}
-    </DialogRoot>
+    </Modal>
   );
 };

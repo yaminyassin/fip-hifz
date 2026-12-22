@@ -1,10 +1,6 @@
 /**
- * Build-time-only helper for AUTHORING config page ranges (e.g. when hand
- * writing a new event's category `questionSlots` in a seed/provisioning
- * script). Per docs/migrations/phase-1-greenfield.md §3, this map must never
- * be read at scoring or randomization time — those are driven entirely by
- * the event's `EventEvaluationConfigV2.categories[...].questionSlots`
- * page ranges via the committed engine.
+ * Only for writing the page ranges of a config. Scoring and drawing use the
+ * ranges in the event's config.
  */
 export const juzToPageMap: Record<number, { start: number; end: number }> = {
   1: { start: 3, end: 21 },

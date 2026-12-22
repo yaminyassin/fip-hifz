@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { assertSucceeds } from "@firebase/rules-unit-testing";
 import { Timestamp, doc, writeBatch } from "firebase/firestore";
 import {
@@ -14,15 +14,9 @@ afterAll(teardownTestEnv);
 beforeEach(clearData);
 
 /**
- * The in-app config editor creates an event as ONE batched write: event
- * document + descriptor, config document, and auth settings together, so an
- * event can never exist in a partially provisioned state.
- *
- * This is the case that broke in the browser and that no other test covered:
- * inside a batch, get() and exists() observe PRE-COMMIT state, so the event
- * document does not exist yet while the config document in the SAME batch is
- * being evaluated. A rule that did `get(.../events/$(eventId)).data...` there
- * dereferenced null and failed the whole batch with "Null value error".
+ * An event is created in one batch, in which get() and exists() see the state
+ * BEFORE the commit. While the config is checked, the event of the same batch
+ * does not exist yet, and a rule that reads it must not fail on that.
  */
 describe("createEvent's atomic batch", () => {
   const EVENT_ID = "porto-2027";
@@ -93,8 +87,7 @@ describe("createEvent's atomic batch", () => {
   });
 
   it("writes an evaluation_draft for an event that does not exist yet", async () => {
-    // The editor autosaves drafts, and the draft rule consults the same freeze
-    // flag on a possibly-absent event document.
+    // The draft rule reads the freeze flag of an event that may not exist yet.
     const client = await db();
     await assertSucceeds(
       (async () => {

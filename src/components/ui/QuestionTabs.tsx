@@ -32,11 +32,8 @@ interface QuestionTabsProps {
 }
 
 /**
- * Tab count = `config.categories[participant.category].questionCount`
- * (design doc §4) — never `participant.assignedQuestions.length` alone,
- * so a category is always fully represented even before every page has
- * been randomized. A participant whose category is missing from
- * `config.categories` surfaces as an explicit error, never a silent drop.
+ * One tab per question of the category, drawn or not. A category that is
+ * missing from the config is an error, not an empty list.
  */
 export const QuestionTabs = ({
   participant,
@@ -57,7 +54,7 @@ export const QuestionTabs = ({
   if (!participant) {
     return (
       <div className="flex justify-between items-center py-8">
-        <div className="text-center text-gray-500 flex-grow">
+        <div className="text-center text-gray-500 grow">
           {t("jury.noQuestionsAssigned")}
         </div>
       </div>
@@ -68,7 +65,7 @@ export const QuestionTabs = ({
   if (!category) {
     return (
       <div className="flex justify-between items-center py-8">
-        <div className="text-center text-red-600 font-medium flex-grow">
+        <div className="text-center text-red-600 font-medium grow">
           {t(
             "jury.messages.unknownCategory",
             'Participant category "{{category}}" is not defined in this event\'s config.',
@@ -89,18 +86,14 @@ export const QuestionTabs = ({
   };
 
   const isEvaluationComplete = juryMember?.hasFinishedEvaluating === true;
-  // `disabled` carries the load-failure lock from ScoreForm. It MUST gate
-  // Finish, not just the tabs: Finish writes `currentScores` to Firestore
-  // (useJuryNavigation.handleDone), and while the stored scores are unreadable
-  // `currentScores` holds the config defaults (zeros) rather than the juror's
-  // real marks — concluding would overwrite the persisted score with zeros.
+  // Finish has to be locked as well until the stored marks have been read: it
+  // saves what is on screen, and that would be zeros.
   const isButtonDisabled =
     disabled || !participant?.id || questionCount === 0 || isSaving || isEvaluationComplete;
 
   return (
     <div className="w-full">
-      <div className="flex justify-between items-center">
-        {/* Question Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
           {Array.from({ length: questionCount }, (_, i) => {
             const questionNumber = i + 1;
@@ -128,9 +121,8 @@ export const QuestionTabs = ({
           })}
         </div>
 
-        {/* Question Change Notification or Active Question Indicator */}
         {questionChangedExternally && (
-          <div className="flex items-center bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg px-4 py-2 mx-4 shadow-sm">
+          <div className="flex items-center bg-linear-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg px-4 py-2 mx-4 shadow-xs">
             <div className="flex items-center space-x-2">
               <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
               <span className="text-blue-700 font-medium text-sm">
@@ -140,10 +132,9 @@ export const QuestionTabs = ({
           </div>
         )}
 
-        {/* Active Question Indicator - Show when not viewing active question and no external change notification */}
         {!questionChangedExternally && !isViewingActiveQuestion && activeQuestionNumber && (
           <div
-            className="flex items-center bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-lg px-4 py-2 mx-4 shadow-sm cursor-pointer hover:bg-gradient-to-r hover:from-amber-100 hover:to-orange-100 transition-colors"
+            className="flex items-center bg-linear-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-lg px-4 py-2 mx-4 shadow-xs cursor-pointer hover:bg-linear-to-r hover:from-amber-100 hover:to-orange-100 transition-colors"
             onClick={onGoToActiveQuestion}
             role="button"
             tabIndex={0}
@@ -163,7 +154,6 @@ export const QuestionTabs = ({
           </div>
         )}
 
-        {/* Finish Button */}
         <Button
           className={`font-bold transition-colors ${isButtonDisabled
               ? "bg-gray-400 text-white cursor-not-allowed"
@@ -173,10 +163,10 @@ export const QuestionTabs = ({
           disabled={isButtonDisabled}
         >
           {isSaving
-            ? "Saving..."
+            ? t("common.saving")
             : isEvaluationComplete
-              ? "Completed"
-              : "Finish"}
+              ? t("common.completed")
+              : t("jury.actions.finish")}
         </Button>
       </div>
     </div>

@@ -13,9 +13,7 @@ interface SectionProps {
 
 /**
  * Override rules: "if the juror enters this, the normal arithmetic does not
- * apply". Deliberately exposes all three engine actions — voidQuestion,
- * setQuestionScore, and setSectionImpact — so the editor covers what the
- * engine can actually do rather than a subset of it.
+ * apply".
  */
 export function OverrideRulesSection({ draft, dispatch, disabled }: SectionProps) {
   const { t } = useTranslation();

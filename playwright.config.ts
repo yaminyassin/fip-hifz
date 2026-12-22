@@ -1,9 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import { WORKERS } from "./e2e/worker";
 
 const testEnv = {
   VITE_FIREBASE_API_KEY: "test-api-key",
   VITE_FIREBASE_AUTH_DOMAIN: "demo-fip-hifz.firebaseapp.com",
-  VITE_FIREBASE_PROJECT_ID: "demo-fip-hifz",
   VITE_FIREBASE_STORAGE_BUCKET: "demo-fip-hifz.appspot.com",
   VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000",
   VITE_FIREBASE_APP_ID: "1:000000000000:web:phase0",
@@ -15,15 +15,15 @@ const testEnv = {
 
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: false,
-  workers: process.env.CI ? 1 : 1,
+  // Safe because no two tests share data: see e2e/worker.ts.
+  fullyParallel: true,
+  workers: WORKERS,
+  forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["html"], ["github"]] : "html",
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    // A trace has the screenshots, the DOM and the network requests in it.
     trace: "retain-on-failure",
-    screenshot: "only-on-failure",
-    video: "retain-on-failure",
   },
   projects: [
     {
@@ -31,10 +31,10 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
+  // Never reuse a server that is already running: it could hold an older build.
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1 --port 4173 --strictPort",
-    url: "http://127.0.0.1:4173",
-    reuseExistingServer: !process.env.CI,
+    command: "npx vpx e2e/serve.mts",
+    wait: { stdout: /ready/ },
     env: testEnv,
   },
 });

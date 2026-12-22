@@ -11,8 +11,6 @@ type EvaluationOperation = QuestionTypeDefinition["operation"];
 interface ScoreCategoryProps {
   title: string;
   subtitle?: string;
-  /** Ordered input definitions for this section, straight from the event's
-   * config — never a hardcoded field list. */
   inputs: readonly EvaluationInputDefinition[];
   operation: EvaluationOperation;
   values: Record<string, number>;
@@ -76,7 +74,7 @@ export const ScoreCategory = ({
               {inputCaption(
                 input,
                 operation,
-                t("jury.categories.informational", "Info")
+                t("jury.categories.informational")
               )}
             </span>
           </div>

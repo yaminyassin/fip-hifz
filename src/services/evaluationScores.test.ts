@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
   runTransaction: vi.fn(),
@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   computeAssignmentHash: vi.fn(async () => "assignment-hash"),
 }));
 
-vi.mock("@/main", () => ({ firestore: { name: "default-firestore" } }));
+vi.mock("@/lib/firebase", () => ({ firestore: { name: "default-firestore" } }));
 vi.mock("@/evaluation/scoringEngine", () => ({
   validateQuestionValues: mocks.validateQuestionValues,
   validateAdjustmentValues: mocks.validateAdjustmentValues,
@@ -27,11 +27,10 @@ vi.mock("firebase/firestore", () => ({
 }));
 
 import {
-  evaluationScoreDocId,
-  juryEvaluationInputsDocId,
   saveEvaluationScore,
   saveJuryEvaluationInputs,
 } from "./evaluationScores";
+import { evaluationScoreDocId, juryEvaluationInputsDocId } from "@/evaluation/documentIds";
 import type { EventEvaluationConfigV2 } from "@/evaluation/types";
 
 const config = {

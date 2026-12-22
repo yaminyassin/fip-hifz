@@ -9,7 +9,6 @@ interface EvaluationInputControlProps {
   disabled?: boolean;
 }
 
-/** Renders the control selected by an event's evaluation config. */
 export function EvaluationInputControl({
   input,
   value,

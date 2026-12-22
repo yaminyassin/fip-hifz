@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 
-// eventProvisioning imports the live Firestore instance from @/main purely for
-// its default db argument; the pure functions under test never touch it.
-vi.mock("@/main", () => ({ firestore: {} }));
+// The functions under test do not need it.
+vi.mock("@/lib/firebase", () => ({ firestore: {} }));
 
 import { buildExampleEvaluationConfig } from "@/evaluation/exampleConfigSeed";
 import { draftFromConfig, emptyDraft } from "@/evaluation/configDraft";

@@ -1,12 +1,9 @@
 import { Timestamp } from "firebase/firestore";
 
 /**
- * Phase 1a evaluation config / scoring types.
- *
- * Source of truth: docs/migrations/phase-1-evaluation-model.md, section 2
- * ("Target model"). Keep this module free of app-level imports (no
- * src/models, no src/hooks) so the pure scoring engine and its tests never
- * depend on React, Firestore listeners, or any other consumer wiring.
+ * The config and score types, see docs/migrations/phase-1-evaluation-model.md,
+ * section 2. Nothing of the app is imported here, so the scoring engine does
+ * not depend on React or on listeners.
  */
 
 export type ConfigVersion = string;
@@ -34,10 +31,7 @@ export interface EventEvaluationDescriptorV2 {
   configPath: string;
   contentHash: string;
   scoringFingerprint: ScoringFingerprint;
-  /** Which surface wrote this descriptor. `in-app-editor` is the config
-   * editor running in the operator's browser; `offline-admin-sdk` is
-   * scripts/provision-event.mts and the migration scripts. Recorded so a
-   * config's origin is auditable — the two are otherwise indistinguishable. */
+  /** The config editor in the app, or a script in scripts/. */
   provisionedBy: ProvisionedBy;
   provisionedAt: Timestamp;
 }
@@ -84,10 +78,7 @@ export interface EventCategoryDefinition {
   order: number;
   questionCount: number;
   questionSlots: readonly CategoryQuestionSlot[];
-  /** URL/path reference to this category's display asset (e.g. an image
-   * shown on the randomizer/big-screen). Actual asset STORAGE is a later
-   * phase — this field is just the ref; consumers resolve it directly.
-   * Optional so existing configs without an asset need no migration. */
+  /** URL or path of the category's artwork, if there is any. */
   assetRef?: string;
 }
 
@@ -209,9 +200,6 @@ export interface EventEvaluationConfigV2 {
   provisionedAt: Timestamp;
 }
 
-/** Fields hashed into `contentHash`, in canonical field order. Excludes
- * `contentHash` itself and `provisionedAt` (the only operational/timestamp
- * config field under this V2 contract). */
 export const SCORING_FINGERPRINT_FIELDS = [
   "scoring",
   "categories",
@@ -220,6 +208,7 @@ export const SCORING_FINGERPRINT_FIELDS = [
   "participantAdjustments",
 ] as const satisfies readonly (keyof EventEvaluationConfigV2)[];
 
+/** Hashed into `contentHash`, in this order. */
 export const CANONICAL_CONFIG_HASH_FIELDS = [
   "schemaVersion",
   "configVersion",
@@ -227,11 +216,6 @@ export const CANONICAL_CONFIG_HASH_FIELDS = [
   "algorithmVersion",
   ...SCORING_FINGERPRINT_FIELDS,
 ] as const satisfies readonly (keyof EventEvaluationConfigV2)[];
-
-// ---------------------------------------------------------------------------
-// V2 score identity, provenance, and migration manifest types (section 2:
-// "V2 score identity and provenance", "Migration manifest").
-// ---------------------------------------------------------------------------
 
 export interface LegacySourceReferenceV2 {
   sourcePath: string;

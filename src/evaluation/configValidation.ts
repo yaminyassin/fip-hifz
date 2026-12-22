@@ -43,10 +43,11 @@ function rejectUnknownKeys(
   }
 }
 
-/** Allowed keys per override-action discriminant, so a stray field (e.g. a
- * `score` on a `voidQuestion`) can't slip into the scoring fingerprint. An
- * unrecognized kind gets the union so the semantic pass reports the one clear
- * "unknown action kind" error instead of noisy per-field errors. */
+/**
+ * Which fields each action may have, so that a stray one cannot end up in the
+ * scoring fingerprint. An unknown kind allows all of them: one clear error
+ * about the kind is enough.
+ */
 function actionKeysForKind(kind: unknown): readonly string[] {
   switch (kind) {
     case "voidQuestion":
@@ -181,10 +182,6 @@ function validateConfigShape(
   if (!isPlainRecord(categories)) {
     push("categories is required and must be an object");
   } else {
-    // An event with no categories cannot score anyone: every participant
-    // carries a category id, and the engine resolves question slots through
-    // it. Rejecting here keeps the in-app editor from publishing an
-    // unscoreable event that would only fail later, at the jury screen.
     if (Object.keys(categories).length === 0) {
       push("categories must define at least one category");
     }
@@ -243,9 +240,7 @@ function validateConfigShape(
   if (!isPlainRecord(questionTypes)) {
     push("questionTypes is required and must be an object");
   } else {
-    // With no question types there is nothing for a juror to score: the jury
-    // form renders one section per question type, so an empty map produces an
-    // empty form and a score of exactly baseScorePerQuestion for everyone.
+    // The jury form would be empty and everyone would get the full base score.
     if (Object.keys(questionTypes).length === 0) {
       push("questionTypes must define at least one question type");
     }
@@ -373,11 +368,8 @@ function validateConfigShape(
 }
 
 /**
- * Validates an `EventEvaluationConfigV2` against every rule in
- * docs/migrations/phase-1-evaluation-model.md section 2 ("Config
- * validation"). Accepts `unknown` because the config is untrusted input at
- * the Firestore boundary. Any failure fails closed: `ok: false`, no scorer
- * is created, no consumer mounts.
+ * Checks a config against docs/migrations/phase-1-evaluation-model.md, section
+ * 2. It takes `unknown` because nothing guarantees what Firestore holds.
  */
 export function validateEvaluationConfig(
   input: unknown
@@ -520,7 +512,6 @@ export function validateEvaluationConfig(
     }
   };
 
-  // --- categories ---
   const categories = config.categories;
   if (!categories || typeof categories !== "object") {
     push("categories is required");
@@ -596,7 +587,6 @@ export function validateEvaluationConfig(
     }
   }
 
-  // --- questionTypes ---
   const questionTypes = config.questionTypes;
   if (!questionTypes || typeof questionTypes !== "object") {
     push("questionTypes is required");
@@ -655,11 +645,7 @@ export function validateEvaluationConfig(
     }
   }
 
-  // --- overrideRules ---
-  // Required (may be an empty array, but must be present): the engine calls
-  // `config.overrideRules.slice()` unconditionally in `scoreQuestion`, so an
-  // absent/undefined `overrideRules` must fail validation here rather than
-  // crash the scorer later.
+  // The scoring engine relies on the list being there, even if it is empty.
   const overrideRules = config.overrideRules;
   if (!Array.isArray(overrideRules)) {
     push("overrideRules is required and must be an array");
@@ -770,7 +756,6 @@ export function validateEvaluationConfig(
     }
   }
 
-  // --- participantAdjustments ---
   const participantAdjustments = config.participantAdjustments;
   if (!participantAdjustments || typeof participantAdjustments !== "object") {
     push("participantAdjustments is required (may be empty object)");
@@ -821,7 +806,6 @@ export function validateEvaluationConfig(
     }
   }
 
-  // --- order validation (finite integer, unique within its list) ---
   const orderByList = new Map<string, Map<number, string[]>>();
   for (const entry of allOrders) {
     if (!isFiniteInteger(entry.order)) {
@@ -842,7 +826,6 @@ export function validateEvaluationConfig(
     }
   }
 
-  // --- size budget ---
   if (errors.length === 0) {
     // `provisionedAt` is operational metadata, not config content. Excluding it
     // also keeps this measurement independent of Web vs Admin Timestamp internals.

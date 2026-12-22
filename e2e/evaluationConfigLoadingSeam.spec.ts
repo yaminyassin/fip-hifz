@@ -1,19 +1,12 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { doc, getDoc } from "firebase/firestore";
 import { getEmulatorFirestore } from "./firestoreTestClient";
 import { loadEvaluationConfig } from "../src/evaluation/eventDescriptor";
 import type { EvaluationConfigReaders } from "../src/evaluation/eventDescriptor";
 
 /**
- * Config-loading-SEAM coverage (greenfield design doc §1, "Config storage
- * model"): calls the real `loadEvaluationConfig` function — the same
- * function EventContext wires up — against the real Firestore emulator via
- * real Firestore reads, rather than fake in-memory readers.
- *
- * Scope, precisely: this file does NOT open a browser page. It proves the
- * loader function's own return value against real emulator data. The
- * browser-level "the running app itself fails closed" assertion lives in
- * evaluationConfigGate.spec.ts.
+ * Runs the real `loadEvaluationConfig` against the emulator, without a browser.
+ * What the page shows is in evaluationConfigGate.spec.ts.
  */
 function readersFor(eventId: string): EvaluationConfigReaders {
   const firestore = getEmulatorFirestore();
@@ -40,8 +33,6 @@ test.describe("loadEvaluationConfig seam, against the real emulator (not a brows
     if (result.status === "ready") {
       expect(result.descriptor.mode).toBe("jury-first-v2");
       expect(result.config.algorithmVersion).toBe("jury-first-v2");
-      // Never falls back to category "A": the real example categories are
-      // present and distinct.
       expect(Object.keys(result.config.categories).sort()).toEqual([
         "CAT_A",
         "CAT_B",

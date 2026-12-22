@@ -1,0 +1,4 @@
+# The versions CI uses, for anyone with mise (https://mise.jdx.dev): `mise install`.
+[tools]
+node = "24"
+java = "temurin-25" # Firestore emulator

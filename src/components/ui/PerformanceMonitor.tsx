@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { getListenerStats, cleanupAllListeners } from "@/hooks/useFirestoreListener";
 import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
@@ -21,14 +21,14 @@ interface PerformanceStats {
     }>;
 }
 
-export const PerformanceMonitor: React.FC = () => {
+export function PerformanceMonitor() {
     const { t } = useTranslation();
-    const [stats, setStats] = useState<PerformanceStats>({
+    const [stats, setStats] = useState<PerformanceStats>(() => ({
         listeners: {},
         renderCount: 0,
         lastUpdate: new Date(),
         performanceHistory: [],
-    });
+    }));
 
     const [autoRefresh, setAutoRefresh] = useState(true);
 
@@ -39,10 +39,9 @@ export const PerformanceMonitor: React.FC = () => {
             const listeners = getListenerStats();
             const totalListeners = Object.values(listeners).reduce((sum, count) => sum + count, 0);
 
-            // Get memory usage if available
             let memoryUsage: number | undefined;
             if ('memory' in performance) {
-                memoryUsage = (performance as PerformanceWithMemory).memory.usedJSHeapSize / 1048576; // Convert to MB
+                memoryUsage = (performance as PerformanceWithMemory).memory.usedJSHeapSize / 1048576;
             }
 
             setStats(prev => ({
@@ -51,7 +50,7 @@ export const PerformanceMonitor: React.FC = () => {
                 renderCount: prev.renderCount + 1,
                 lastUpdate: new Date(),
                 performanceHistory: [
-                    ...prev.performanceHistory.slice(-19), // Keep last 20 entries
+                    ...prev.performanceHistory.slice(-19),
                     {
                         timestamp: new Date(),
                         memoryUsage,
@@ -59,7 +58,7 @@ export const PerformanceMonitor: React.FC = () => {
                     }
                 ],
             }));
-        }, 2000); // Update every 2 seconds
+        }, 2000);
 
         return () => clearInterval(interval);
     }, [autoRefresh]);
@@ -70,7 +69,6 @@ export const PerformanceMonitor: React.FC = () => {
     const handleCleanupListeners = () => {
         if (confirm("This will close all active Firestore listeners. Are you sure?")) {
             cleanupAllListeners();
-            // Force a manual refresh of stats
             setTimeout(() => {
                 const listeners = getListenerStats();
                 setStats(prev => ({
@@ -108,10 +106,10 @@ export const PerformanceMonitor: React.FC = () => {
                 <div>
                     <h2 className="text-2xl font-semibold flex items-center gap-2">
                         <Activity className="w-6 h-6" />
-                        {t("performance.title", "Performance Monitor")}
+                        {t("performance.title")}
                     </h2>
                     <p className="text-sm text-muted-foreground mt-1">
-                        {t("performance.subtitle", "Monitor real-time performance and resource usage")}
+                        {t("performance.subtitle")}
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -121,7 +119,7 @@ export const PerformanceMonitor: React.FC = () => {
                         onClick={() => setAutoRefresh(!autoRefresh)}
                     >
                         <RefreshCw className={`w-4 h-4 mr-2 ${autoRefresh ? 'animate-spin' : ''}`} />
-                        {autoRefresh ? t("performance.autoRefreshOn", "Auto Refresh On") : t("performance.autoRefreshOff", "Auto Refresh Off")}
+                        {autoRefresh ? t("performance.autoRefreshOn") : t("performance.autoRefreshOff")}
                     </Button>
                     <Button
                         variant="outline"
@@ -129,12 +127,11 @@ export const PerformanceMonitor: React.FC = () => {
                         onClick={handleExportData}
                     >
                         <Download className="w-4 h-4 mr-2" />
-                        {t("performance.export", "Export Report")}
+                        {t("performance.export")}
                     </Button>
                 </div>
             </div>
 
-            {/* Overview Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <Card className="p-4">
                     <div className="flex items-center gap-3">
@@ -146,13 +143,13 @@ export const PerformanceMonitor: React.FC = () => {
                         <div>
                             <p className="text-2xl font-bold">{totalListeners}</p>
                             <p className="text-sm text-muted-foreground">
-                                {t("performance.totalListeners", "Total Listeners")} ({uniqueListeners} unique)
+                                {t("performance.totalListeners")} ({uniqueListeners} unique)
                             </p>
                         </div>
                     </div>
                     {totalListeners > 10 && (
                         <p className="text-xs text-yellow-600 mt-2">
-                            {t("performance.highListenerWarning", "High number of listeners detected")}
+                            {t("performance.highListenerWarning")}
                         </p>
                     )}
                 </Card>
@@ -168,13 +165,13 @@ export const PerformanceMonitor: React.FC = () => {
                             <div>
                                 <p className="text-2xl font-bold">{stats.memoryUsage.toFixed(1)} MB</p>
                                 <p className="text-sm text-muted-foreground">
-                                    {t("performance.memoryUsage", "Memory Usage")}
+                                    {t("performance.memoryUsage")}
                                 </p>
                             </div>
                         </div>
                         {stats.memoryUsage > 100 && (
                             <p className="text-xs text-yellow-600 mt-2">
-                                {t("performance.highMemoryWarning", "High memory usage detected")}
+                                {t("performance.highMemoryWarning")}
                             </p>
                         )}
                     </Card>
@@ -186,29 +183,25 @@ export const PerformanceMonitor: React.FC = () => {
                         <div>
                             <p className="text-2xl font-bold">{stats.renderCount}</p>
                             <p className="text-sm text-muted-foreground">
-                                {t("performance.updates", "Updates")}
+                                {t("performance.updates")}
                             </p>
                         </div>
                     </div>
                     <p className="text-xs text-muted-foreground mt-2">
-                        {t("performance.lastUpdate", "Last")} {stats.lastUpdate.toLocaleTimeString()}
+                        {t("performance.lastUpdate")} {stats.lastUpdate.toLocaleTimeString()}
                     </p>
                 </Card>
             </div>
 
-            {/* Detailed Information */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Active Listeners */}
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <h3 className="text-lg font-semibold">
-                            {t("performance.activeListeners", "Active Listeners")}
+                            {t("performance.activeListeners")}
                         </h3>
-                        {/* Dev-only: cleanupAllListeners disconnects every live
-                            Firestore listener without resubscribing, so mounted
-                            views freeze until a reload. Useful for debugging,
-                            dangerous during a live event — never expose it in a
-                            production build. */}
+                        {/* Development only: this disconnects every
+                            listener for good, which freezes the open pages
+                            until a reload. */}
                         {import.meta.env.DEV && (
                             <Button
                                 variant="destructive"
@@ -217,14 +210,14 @@ export const PerformanceMonitor: React.FC = () => {
                                 disabled={totalListeners === 0}
                             >
                                 <Trash2 className="w-4 h-4 mr-2" />
-                                {t("performance.cleanup", "Cleanup All")}
+                                {t("performance.cleanup")}
                             </Button>
                         )}
                     </div>
                     <div className="space-y-2 max-h-64 overflow-y-auto">
                         {Object.entries(stats.listeners).length === 0 ? (
                             <p className="text-muted-foreground text-center py-4">
-                                {t("performance.noListeners", "No active listeners")}
+                                {t("performance.noListeners")}
                             </p>
                         ) : (
                             Object.entries(stats.listeners).map(([key, count]) => (
@@ -237,15 +230,14 @@ export const PerformanceMonitor: React.FC = () => {
                     </div>
                 </Card>
 
-                {/* Performance History */}
                 <Card className="p-6">
                     <h3 className="text-lg font-semibold mb-4">
-                        {t("performance.history", "Performance History")}
+                        {t("performance.history")}
                     </h3>
                     <div className="space-y-2 max-h-64 overflow-y-auto">
                         {stats.performanceHistory.length === 0 ? (
                             <p className="text-muted-foreground text-center py-4">
-                                {t("performance.noHistory", "No history data yet")}
+                                {t("performance.noHistory")}
                             </p>
                         ) : (
                             stats.performanceHistory.slice().reverse().map((entry, index) => (
@@ -264,24 +256,23 @@ export const PerformanceMonitor: React.FC = () => {
                 </Card>
             </div>
 
-            {/* Recommendations */}
             {(totalListeners > 10 || (stats.memoryUsage && stats.memoryUsage > 100)) && (
                 <Card className="p-6 border-yellow-200 bg-yellow-50">
                     <h3 className="text-lg font-semibold text-yellow-800 mb-3">
-                        {t("performance.recommendations", "Performance Recommendations")}
+                        {t("performance.recommendations")}
                     </h3>
                     <ul className="space-y-2 text-sm text-yellow-700">
                         {totalListeners > 10 && (
-                            <li>• {t("performance.rec1", "Consider cleaning up unused listeners")}</li>
+                            <li>• {t("performance.rec1")}</li>
                         )}
                         {stats.memoryUsage && stats.memoryUsage > 100 && (
-                            <li>• {t("performance.rec2", "High memory usage - consider refreshing the page")}</li>
+                            <li>• {t("performance.rec2")}</li>
                         )}
-                        <li>• {t("performance.rec3", "Close unused browser tabs")}</li>
-                        <li>• {t("performance.rec4", "Refresh page every 2-3 hours during long sessions")}</li>
+                        <li>• {t("performance.rec3")}</li>
+                        <li>• {t("performance.rec4")}</li>
                     </ul>
                 </Card>
             )}
         </div>
     );
-}; 
+}

@@ -1,14 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-// `useJuryNavigation` pulls in `@/services/jury`, which imports the real
-// Firebase app from `@/main`. `findUnscoredQuestions` itself is pure, so the
-// module is stubbed exactly as in useParticipants.test.ts.
-vi.mock("@/main", () => ({ firestore: {} }));
+// useJuryNavigation imports the Firebase app, which the tested function does
+// not need.
+vi.mock("@/lib/firebase", () => ({ firestore: {} }));
 
 import { findUnscoredQuestions } from "./useJuryNavigation";
 import type { QuestionValueMap } from "@/evaluation/scoringEngine";
 
-/** A question the juror scored, but scored as all zeros. */
 const allZeros: QuestionValueMap = {
   accuracy: { x: 0, y: 0 },
   delivery: { z: 0 },
@@ -20,11 +18,8 @@ const scored: QuestionValueMap = {
 };
 
 /**
- * This function decides whether a jury may be marked finished, and a jury that
- * concludes with a gap is silently dropped from the participant's average by
- * useParticipants (`if (!hasEveryQuestion) continue;`). A false "nothing
- * missing" therefore corrupts the ranking with no error anywhere, so each
- * branch is pinned here.
+ * A jury with a gap is left out of the average without any error, so a wrong
+ * "nothing is missing" here changes the ranking.
  */
 describe("findUnscoredQuestions", () => {
   it("reports nothing when every question in the category has a score", () => {
@@ -32,8 +27,7 @@ describe("findUnscoredQuestions", () => {
   });
 
   it("counts an all-zero score as SCORED", () => {
-    // A juror who deliberately awards zero has a real, stored score. Judging
-    // by the values instead of by presence would refuse to let them finish.
+    // Zeros given on purpose are a score.
     expect(findUnscoredQuestions(3, { 1: allZeros, 2: allZeros, 3: allZeros })).toEqual([]);
   });
 
@@ -50,9 +44,7 @@ describe("findUnscoredQuestions", () => {
   });
 
   it("honours `alsoScored` for the question just saved but not yet in the snapshot", () => {
-    // `allScores` is the render-time snapshot, so the question Finish saves a
-    // moment earlier is still absent from it. Without this argument, finishing
-    // on the last unscored question would always be refused.
+    // The question that Finish has just saved is not in the stored scores yet.
     expect(findUnscoredQuestions(3, { 1: scored, 2: scored }, [3])).toEqual([]);
   });
 
@@ -65,8 +57,7 @@ describe("findUnscoredQuestions", () => {
   });
 
   it("treats an explicitly null or undefined entry as missing", () => {
-    // A key with no document behind it is not a score. Object.entries would
-    // otherwise mark question 2 as present purely because the key exists.
+    // A key without a document is not a score.
     expect(
       findUnscoredQuestions(2, { 1: scored, 2: undefined } as Record<number, unknown>)
     ).toEqual([2]);
@@ -76,8 +67,6 @@ describe("findUnscoredQuestions", () => {
   });
 
   it("uses the category's question count, not the number of stored scores", () => {
-    // The randomizer writes `assignedQuestions` one element at a time, so a
-    // partially-written assignment must never shrink what "complete" means.
     expect(findUnscoredQuestions(5, { 1: scored, 2: scored })).toEqual([3, 4, 5]);
   });
 

@@ -1,16 +1,18 @@
-import { firestore } from "@/main";
+import { firestore } from "@/lib/firebase";
 import { Participant } from "@/models/models";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
 import {
   assertValidParticipantId,
   generateParticipantId,
 } from "@/lib/participantId";
+import { PARTICIPANT_PHOTOS_COLLECTION } from "@/lib/photo";
 import {
   EVALUATION_SCORES_COLLECTION,
   JURY_EVALUATION_INPUTS_COLLECTION,
 } from "@/services/evaluationScores";
 import {
   collection,
+  deleteField,
   doc,
   serverTimestamp,
   updateDoc,
@@ -19,6 +21,8 @@ import {
   runTransaction,
   where,
   writeBatch,
+  type DocumentData,
+  type UpdateData,
 } from "firebase/firestore";
 
 type ParticipantInput = Omit<
@@ -28,12 +32,37 @@ type ParticipantInput = Omit<
   assignedQuestions?: number[];
 };
 
+/** What the participant form edits. Everything else on the document is the state
+ * of a running competition and must not be written back from a form that was
+ * opened a while ago. */
+export type ParticipantDetails = Pick<
+  Participant,
+  | "name"
+  | "age"
+  | "country"
+  | "category"
+  | "school"
+  | "scheduled"
+  | "flag"
+  | "parentsName"
+  | "phoneNum"
+  | "email"
+  | "photo"
+>;
+
 const MAX_PARTICIPANT_ID_SUFFIX = 100;
 const FIRESTORE_BATCH_LIMIT = 500;
 
 function participantDocumentRef(eventId: string, participantId: string) {
   return doc(
     collection(firestore, getEventCollectionPath(eventId, "participants")),
+    participantId
+  );
+}
+
+function participantPhotoDocumentRef(eventId: string, participantId: string) {
+  return doc(
+    collection(firestore, getEventCollectionPath(eventId, PARTICIPANT_PHOTOS_COLLECTION)),
     participantId
   );
 }
@@ -50,12 +79,6 @@ function participantEvaluationQuery(
   return query(collectionRef, where("participantId", "==", participantId));
 }
 
-/**
- * Creates a new participant in Firestore
- * @param eventId The event identifier
- * @param participant The participant data to create
- * @returns A promise that resolves to the ID of the newly created participant
- */
 export const createParticipant = async (
   eventId: string,
   participant: ParticipantInput
@@ -63,8 +86,13 @@ export const createParticipant = async (
   const baseId = generateParticipantId(participant.name);
   assertValidParticipantId(baseId);
 
+  const { photo, hasPhoto: _ignoredHasPhoto, ...participantFields } = participant;
+  void _ignoredHasPhoto;
+  const normalizedPhoto = photo?.trim() ?? "";
+
   const newParticipant = {
-    ...participant,
+    ...participantFields,
+    hasPhoto: normalizedPhoto.length > 0,
     assignedQuestions: participant.assignedQuestions || [],
     isDone: participant.isDone || false,
     isActive: participant.isActive || false,
@@ -73,9 +101,9 @@ export const createParticipant = async (
     updatedAt: serverTimestamp(),
   };
 
-  // Two distinct people can share a normalized name; allocate the first free
-  // base/base_1/base_2 id. The transaction re-checks occupancy so a concurrent
-  // create can't hand out the same id.
+  // Two people can have the same name, so this takes the first free id: name,
+  // name_1, name_2. The transaction checks again, in case someone else takes it
+  // meanwhile.
   return runTransaction(firestore, async (transaction) => {
     for (let suffix = 0; suffix <= MAX_PARTICIPANT_ID_SUFFIX; suffix++) {
       const candidateId = suffix === 0 ? baseId : `${baseId}_${suffix}`;
@@ -83,6 +111,12 @@ export const createParticipant = async (
       const existing = await transaction.get(candidateRef);
       if (!existing.exists()) {
         transaction.set(candidateRef, newParticipant);
+        if (normalizedPhoto.length > 0) {
+          transaction.set(participantPhotoDocumentRef(eventId, candidateId), {
+            photo: normalizedPhoto,
+            updatedAt: serverTimestamp(),
+          });
+        }
         return candidateId;
       }
     }
@@ -92,18 +126,14 @@ export const createParticipant = async (
   });
 };
 
-/**
- * Updates an existing participant in Firestore
- * @param eventId The event identifier
- * @param id The ID of the participant to update
- * @param participant The updated participant data
- */
 export const updateParticipant = async (
   eventId: string,
   id: string,
-  participant: ParticipantInput
+  participant: ParticipantDetails
 ): Promise<void> => {
   const participantRef = participantDocumentRef(eventId, id);
+  const photoRef = participantPhotoDocumentRef(eventId, id);
+  const { photo, ...participantFields } = participant;
 
   await runTransaction(firestore, async (transaction) => {
     const currentSnapshot = await transaction.get(participantRef);
@@ -118,42 +148,58 @@ export const updateParticipant = async (
         );
       }
     }
-    transaction.update(participantRef, {
-      ...participant,
+
+    const updatePayload: UpdateData<DocumentData> = {
+      ...participantFields,
       updatedAt: serverTimestamp(),
-    });
+    };
+
+    if (photo !== undefined) {
+      const normalizedPhoto = photo.trim();
+      if (normalizedPhoto.length > 0) {
+        transaction.set(photoRef, {
+          photo: normalizedPhoto,
+          updatedAt: serverTimestamp(),
+        });
+        updatePayload.hasPhoto = true;
+      } else {
+        transaction.delete(photoRef);
+        updatePayload.hasPhoto = false;
+      }
+      // Clear any legacy inline photo once photos are managed externally.
+      if ("photo" in current) {
+        updatePayload.photo = deleteField();
+      }
+    }
+
+    transaction.update(participantRef, updatePayload);
   });
 };
 
 /**
- * Deletes a participant and cascades to its evaluation score / jury-input docs
- * so a later participant reusing the same deterministic id can't resurrect a
- * previous evaluation. Not atomic with concurrent evaluation writes: a score
- * written between the reads and the deletes can be orphaned (accepted for this
- * single-operator offline admin flow).
+ * Deletes the marks as well, because a later participant can get the same id. A
+ * mark saved at the same moment can be left behind.
  */
 export const deleteParticipant = async (
   eventId: string,
   id: string
 ): Promise<void> => {
   const participantRef = participantDocumentRef(eventId, id);
+  const photoRef = participantPhotoDocumentRef(eventId, id);
   const [evaluationScores, juryEvaluationInputs] = await Promise.all([
     getDocs(participantEvaluationQuery(eventId, EVALUATION_SCORES_COLLECTION, id)),
     getDocs(participantEvaluationQuery(eventId, JURY_EVALUATION_INPUTS_COLLECTION, id)),
   ]);
 
-  // Dependents first, the participant doc LAST: if a later batch fails, the
-  // participant still exists, so a re-run finds and clears the leftovers —
-  // rather than deleting the participant and orphaning scores under an id that
-  // can be reused.
+  // The participant last: if a batch fails, running it again still finds the
+  // rest.
   const refs = [
     ...evaluationScores.docs.map((snapshot) => snapshot.ref),
     ...juryEvaluationInputs.docs.map((snapshot) => snapshot.ref),
+    photoRef,
     participantRef,
   ];
 
-  // Chunk to Firestore's per-batch write limit so a large evaluation history
-  // can't push the delete past 500 ops and fail wholesale.
   for (let start = 0; start < refs.length; start += FIRESTORE_BATCH_LIMIT) {
     const batch = writeBatch(firestore);
     for (const ref of refs.slice(start, start + FIRESTORE_BATCH_LIMIT)) {
@@ -164,69 +210,63 @@ export const deleteParticipant = async (
 };
 
 /**
- * Resets the isDone status for all participants in Firestore.
- * @param eventId The event identifier
+ * Makes one participant the active one, in a single atomic write.
+ *
+ * Every jury is reopened as well: when the pages were drawn before, nothing
+ * else would do that.
  */
-export const resetAllParticipantStatuses = async (
-  eventId: string
+export const activateParticipant = async (
+  eventId: string,
+  participantId: string
 ): Promise<void> => {
   const participantsRef = collection(
     firestore,
     getEventCollectionPath(eventId, "participants")
   );
-  const q = query(participantsRef); // Query all participants
+  const [previouslyActive, juries] = await Promise.all([
+    getDocs(query(participantsRef, where("isActive", "==", true))),
+    getDocs(collection(firestore, getEventCollectionPath(eventId, "jury"))),
+  ]);
+
   const batch = writeBatch(firestore);
-
-  try {
-    const querySnapshot = await getDocs(q);
-    querySnapshot.forEach((docSnapshot) => {
-      // Update only the isDone field to false
-      batch.update(docSnapshot.ref, { isDone: false });
-    });
-
-    await batch.commit();
-    console.log("Successfully reset isDone status for all participants.");
-  } catch (error) {
-    console.error("Error resetting participant statuses:", error);
-    throw new Error("Failed to reset participant statuses."); // Re-throw for mutation error handling
-  }
+  previouslyActive.forEach((snapshot) => {
+    if (snapshot.id !== participantId) batch.update(snapshot.ref, { isActive: false });
+  });
+  batch.update(doc(participantsRef, participantId), { isActive: true, isDone: false });
+  juries.forEach((snapshot) => {
+    batch.update(snapshot.ref, { hasFinishedEvaluating: false, currentQuestion: 1 });
+  });
+  await batch.commit();
 };
 
-/**
- * Updates the activeQuestion field for a specific participant.
- * @param eventId The event identifier
- * @param participantId The ID of the participant to update.
- * @param newActiveQuestionPage The new page number to set as active.
- */
+export const resetAllParticipantStatuses = async (eventId: string): Promise<void> => {
+  const participants = await getDocs(
+    collection(firestore, getEventCollectionPath(eventId, "participants"))
+  );
+  const batch = writeBatch(firestore);
+  participants.forEach((participant) => {
+    batch.update(participant.ref, { isDone: false });
+  });
+  await batch.commit();
+};
+
 export const updateActiveQuestion = async (
   eventId: string,
   participantId: string,
-  newActiveQuestionPage: number
+  pageNumber: number
 ): Promise<void> => {
-  if (!participantId) {
-    console.error("updateActiveQuestion called with invalid participantId");
-    throw new Error("Invalid participant ID provided.");
-  }
+  await updateDoc(participantDocumentRef(eventId, participantId), {
+    activeQuestion: pageNumber,
+    updatedAt: serverTimestamp(),
+  });
+};
 
-  const participantsCollection = collection(
-    firestore,
-    getEventCollectionPath(eventId, "participants")
-  );
-  const participantRef = doc(participantsCollection, participantId);
-
-  try {
-    await updateDoc(participantRef, {
-      activeQuestion: newActiveQuestionPage,
-      updatedAt: serverTimestamp(), // Also update the timestamp
-    });
-    console.log(
-      `Successfully updated activeQuestion for participant ${participantId} to ${newActiveQuestionPage}.`
-    );
-  } catch (error) {
-    console.error(
-      `Error updating activeQuestion for participant ${participantId}:`,
-      error
-    );
-    throw new Error("Failed to update active question."); // Re-throw for mutation error handling
-  }
+export const markParticipantDone = async (
+  eventId: string,
+  participantId: string
+): Promise<void> => {
+  await updateDoc(participantDocumentRef(eventId, participantId), {
+    isActive: false,
+    isDone: true,
+  });
 };

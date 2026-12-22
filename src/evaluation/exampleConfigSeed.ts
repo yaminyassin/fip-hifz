@@ -11,14 +11,9 @@ import type {
 } from "./types";
 
 /**
- * The neutral example/template `jury-first-v2` config, per
- * docs/migrations/phase-1-greenfield.md section 5 ("Trial event to build
- * against"). This is a template builder for provisioning new events (see
- * scripts/provision-event.mjs) — it is not read at runtime by any fallback
- * path. Every new event gets its own config document written by a
- * provisioning script; this module just builds one realistic example that
- * exercises weights, a section cap, a void rule, and both `add`/`subtract`
- * question-type operations plus an additive participant bonus.
+ * An example with weights, a section cap, a void rule, added and subtracted
+ * points, and a bonus. It is for the demo event and the provisioning script;
+ * the app never falls back to it.
  */
 
 export const EXAMPLE_CONFIG_VERSION = "demo-2026-seed-v1";
@@ -158,13 +153,10 @@ const category = (
   order,
   questionCount: slots.length,
   questionSlots: slots.map(([start, end], index) => slot(index + 1, start, end)),
-  // Phase 2 will resolve this to an actual stored asset; for now it's just
-  // the ref a consumer (randomizer/big-screen) can point an <img> at.
   assetRef: `categories/${id}.png`,
 });
 
-/** The three example categories and their question-slot page ranges,
- * transcribed exactly from docs/migrations/phase-1-greenfield.md section 5. */
+/** From docs/migrations/phase-1-greenfield.md, section 5. */
 const categories: Record<string, EventCategoryDefinition> = {
   CAT_A: category("CAT_A", 1, [
     [3, 51],
@@ -180,11 +172,6 @@ const categories: Record<string, EventCategoryDefinition> = {
     [589, 596],
   ]),
 };
-
-export const EXAMPLE_CATEGORY_QUESTION_COUNTS: Readonly<Record<string, number>> =
-  Object.fromEntries(
-    Object.entries(categories).map(([id, def]) => [id, def.questionCount])
-  );
 
 const scoringSection = {
   baseScorePerQuestion: 100,
@@ -207,13 +194,7 @@ async function computeExampleScoringFingerprint(): Promise<string> {
   });
 }
 
-/**
- * Builds the example `jury-first-v2` config, computing `scoringFingerprint`
- * and `contentHash` from the same canonical fields a reader will
- * reconstruct. `provisionedAt` is the caller's choice (fixed in
- * tests/fixtures, wall clock in the offline provisioner) since it is
- * excluded from the hash.
- */
+/** `provisionedAt` is not part of the hashes. */
 export async function buildExampleEvaluationConfig(
   provisionedAt: Timestamp
 ): Promise<EventEvaluationConfigV2> {

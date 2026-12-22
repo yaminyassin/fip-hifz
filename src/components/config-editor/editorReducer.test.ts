@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { emptyDraft, stampDraft, type ConfigDraft } from "@/evaluation/configDraft";
 import { validateEvaluationConfig } from "@/evaluation/configValidation";

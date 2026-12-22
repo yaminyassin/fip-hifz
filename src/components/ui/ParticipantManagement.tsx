@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParticipants } from "@/hooks/useParticipants";
-import { Participant } from "@/models/models";
+import { useParticipantsList } from "@/hooks/useParticipantsList";
+import type { Participant } from "@/models/models";
 import { Button } from "@/components/shadcn/button";
 import { ParticipantForm } from "./ParticipantForm";
 import {
@@ -9,29 +9,24 @@ import {
   resetAllParticipantStatuses,
 } from "@/services/participants";
 import { useEvent } from "@/contexts/EventContext";
+import { describeError } from "@/lib/describeError";
 import { notifyError, notifySuccess, NOTIFY_KEYS } from "@/lib/notify";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PlusCircle, Upload, Edit, Trash, X, RefreshCcw } from "lucide-react";
-import { Card } from "@/components/shadcn/card";
+import { useMutation } from "@tanstack/react-query";
+import { PlusCircle, Upload, Edit, Trash, RefreshCcw } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/shadcn/input";
 import { getFlagForCountry } from "@/lib/countryUtils";
 
 export const ParticipantManagement = () => {
   const { t } = useTranslation();
   const { currentEvent } = useEvent();
-  const queryClient = useQueryClient();
-  const {
-    data: participants = [],
-    isLoading,
-    error: participantsError,
-  } = useParticipants();
+  const { data: participants = [], isLoading } = useParticipantsList();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingParticipant, setEditingParticipant] =
     useState<Participant | null>(null);
-  const [showExcelImportPlaceholder, setShowExcelImportPlaceholder] =
-    useState(false);
+  const [showExcelImportNotice, setShowExcelImportNotice] = useState(false);
 
   const resetStatusesMutation = useMutation({
     mutationFn: () => {
@@ -51,26 +46,37 @@ export const ParticipantManagement = () => {
         key: NOTIFY_KEYS.participantSave,
         title: t("admin.participants.resetStatusesFailedTitle"),
         description: t("admin.participants.resetStatusesFailedDesc", {
-          reason: error instanceof Error ? error.message : String(error),
+          reason: describeError(error, t),
         }),
       });
     },
   });
 
-  const filteredParticipants = participants.filter(
-    (participant) =>
-      (participant.name?.toLowerCase() || "").includes(
-        searchQuery.toLowerCase()
-      ) ||
-      (participant.country?.toLowerCase() || "").includes(
-        searchQuery.toLowerCase()
-      ) ||
-      (participant.category?.toLowerCase() || "").includes(
-        searchQuery.toLowerCase()
-      ) ||
-      (participant.school?.toLowerCase() || "").includes(
-        searchQuery.toLowerCase()
-      )
+  const deleteMutation = useMutation({
+    mutationFn: async (participant: Participant) => {
+      if (!currentEvent) throw new Error("No event selected");
+      await deleteParticipant(currentEvent, participant.id);
+    },
+    onSuccess: (_result, { name }) => {
+      notifySuccess({
+        key: NOTIFY_KEYS.participantDelete,
+        title: t("admin.participants.deletedTitle"),
+        description: t("admin.participants.deletedDesc", { name }),
+      });
+    },
+    onError: (error, { name }) => {
+      console.error("Error deleting participant:", error);
+      notifyError({
+        key: NOTIFY_KEYS.participantDelete,
+        title: t("admin.participants.deleteFailedTitle"),
+        description: t("admin.participants.deleteFailedDesc", { name, reason: describeError(error, t) }),
+      });
+    },
+  });
+
+  const searched = searchQuery.toLowerCase();
+  const filteredParticipants = participants.filter(({ name, country, category, school }) =>
+    [name, country, category, school].some((value) => (value ?? "").toLowerCase().includes(searched))
   );
 
   const handleAddNewClick = () => {
@@ -83,38 +89,15 @@ export const ParticipantManagement = () => {
     setShowAddForm(true);
   };
 
-  const handleDeleteClick = async (id: string, name: string) => {
-    if (!currentEvent) return;
+  const handleDeleteClick = (participant: Participant) => {
     if (window.confirm(t("admin.participants.confirmDelete"))) {
-      try {
-        await deleteParticipant(currentEvent, id);
-        queryClient.invalidateQueries({ queryKey: ["participants"] });
-        notifySuccess({
-          key: NOTIFY_KEYS.participantDelete,
-          title: t("admin.participants.deletedTitle"),
-          description: t("admin.participants.deletedDesc", { name }),
-        });
-      } catch (error) {
-        console.error("Error deleting participant:", error);
-        notifyError({
-          key: NOTIFY_KEYS.participantDelete,
-          title: t("admin.participants.deleteFailedTitle"),
-          description: t("admin.participants.deleteFailedDesc", {
-            name,
-            reason: error instanceof Error ? error.message : String(error),
-          }),
-        });
-      }
+      deleteMutation.mutate(participant);
     }
   };
 
   const handleFormClose = () => {
     setShowAddForm(false);
     setEditingParticipant(null);
-  };
-
-  const handleImportExcelClick = () => {
-    setShowExcelImportPlaceholder(true);
   };
 
   const handleResetStatusesClick = () => {
@@ -133,19 +116,7 @@ export const ParticipantManagement = () => {
         </tr>
       ));
     }
-    if (participantsError) {
-      return (
-        <tr>
-          <td colSpan={6} className="px-4 py-6 text-center text-red-600">
-            {t("error.general", "Error loading participants: ")}
-            {participantsError instanceof Error
-              ? participantsError.message
-              : String(participantsError)}
-          </td>
-        </tr>
-      );
-    }
-    if (filteredParticipants.length === 0 && !isLoading) {
+    if (filteredParticipants.length === 0) {
       return (
         <tr>
           <td
@@ -211,9 +182,7 @@ export const ParticipantManagement = () => {
             <Button
               variant="outline"
               size="sm"
-              onClick={() =>
-                handleDeleteClick(participant.id, participant.name)
-              }
+              onClick={() => handleDeleteClick(participant)}
               className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 border-2 border-red-200 hover:border-red-500 dark:hover:bg-red-900/50"
               aria-label={t("common.delete")}
             >
@@ -227,23 +196,22 @@ export const ParticipantManagement = () => {
 
   return (
     <div className="space-y-4">
-      {/* Header with buttons */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="text-2xl font-semibold">
           {t("admin.participants.title")}
         </h2>
-        <div className="flex space-x-4">
+        <div className="flex flex-wrap gap-4">
           <Button
             onClick={handleAddNewClick}
-            className="flex items-center gap-2 border-2 border-primary shadow-sm"
+            className="flex items-center gap-2 border-2 border-primary shadow-xs"
           >
             <PlusCircle className="w-4 h-4" />
             {t("admin.participants.addNew")}
           </Button>
           <Button
             variant="outline"
-            onClick={handleImportExcelClick}
-            className="flex items-center gap-2 border-2 shadow-sm"
+            onClick={() => setShowExcelImportNotice(true)}
+            className="flex items-center gap-2 border-2 shadow-xs"
           >
             <Upload className="w-4 h-4" />
             {t("admin.participants.importExcel")}
@@ -252,21 +220,17 @@ export const ParticipantManagement = () => {
             variant="outline"
             onClick={handleResetStatusesClick}
             disabled={resetStatusesMutation.isPending}
-            className="flex items-center gap-2 border-2 shadow-sm text-amber-700 border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-600 dark:hover:bg-amber-900/50 dark:hover:text-amber-300"
-            aria-label={t(
-              "admin.participants.resetStatusesAria",
-              "Reset all participant completion statuses"
-            )}
+            className="flex items-center gap-2 border-2 shadow-xs text-amber-700 border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-600 dark:hover:bg-amber-900/50 dark:hover:text-amber-300"
+            aria-label={t("admin.participants.resetStatusesAria")}
           >
             <RefreshCcw className="w-4 h-4" />
             {resetStatusesMutation.isPending
-              ? t("admin.participants.resettingStatuses", "Resetting...")
-              : t("admin.participants.resetStatuses", "Reset Statuses")}
+              ? t("admin.participants.resettingStatuses")
+              : t("admin.participants.resetStatuses")}
           </Button>
         </div>
       </div>
 
-      {/* Search */}
       <div className="relative w-full md:w-72">
         <Input
           placeholder={t("admin.participants.search")}
@@ -276,8 +240,8 @@ export const ParticipantManagement = () => {
         />
       </div>
 
-      {/* Participants Table - Only showing essential, non-sensitive columns */}
-      <div className="border-2 rounded-md overflow-hidden shadow-sm">
+      {/* No sensitive columns: those details are only in the form. */}
+      <div className="border-2 rounded-md overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead className="bg-muted">
@@ -309,87 +273,31 @@ export const ParticipantManagement = () => {
         </div>
       </div>
 
-      {/* Add/Edit Form Modal - Photo and other details only visible here */}
       {showAddForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <Card className="max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 relative border-2 shadow-lg">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleFormClose}
-              className="absolute top-2 right-2 h-8 w-8 p-0 border-2"
-              aria-label={t("common.close")}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-            <ParticipantForm
-              participant={editingParticipant || undefined}
-              onSuccess={handleFormClose}
-              onCancel={handleFormClose}
-            />
-          </Card>
-        </div>
+        <Modal
+          title={
+            editingParticipant
+              ? t("admin.participants.editParticipant")
+              : t("admin.participants.addParticipant")
+          }
+          onClose={handleFormClose}
+          className="max-w-4xl"
+        >
+          <ParticipantForm
+            participant={editingParticipant || undefined}
+            onSuccess={handleFormClose}
+            onCancel={handleFormClose}
+          />
+        </Modal>
       )}
 
-      {/* Excel Import Placeholder */}
-      {showExcelImportPlaceholder && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <Card className="max-w-lg w-full p-6 relative border-2 shadow-lg">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowExcelImportPlaceholder(false)}
-              className="absolute top-2 right-2 h-8 w-8 p-0 border-2"
-              aria-label={t("common.close")}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-
-            <div className="text-center space-y-4">
-              <h3 className="text-lg font-semibold">
-                {t("admin.participants.importExcel")}
-              </h3>
-              <p className="text-muted-foreground">
-                {t("admin.participants.importExcelPlaceholder")}
-              </p>
-
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 mt-4">
-                <input
-                  type="file"
-                  className="hidden"
-                  id="excel-file-input"
-                  accept=".xlsx,.xls,.csv"
-                />
-                <label
-                  htmlFor="excel-file-input"
-                  className="flex flex-col items-center justify-center cursor-pointer"
-                >
-                  <Upload className="h-10 w-10 text-gray-400 mb-2" />
-                  <span className="text-sm text-muted-foreground">
-                    {t("admin.participants.dropExcelFile")}
-                  </span>
-                  <span className="mt-1 text-xs text-muted-foreground">
-                    (.xlsx, .xls, .csv)
-                  </span>
-                </label>
-              </div>
-
-              <div className="flex justify-end space-x-4 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowExcelImportPlaceholder(false)}
-                  className="border-2"
-                >
-                  {t("common.cancel")}
-                </Button>
-                <Button type="button" disabled className="border-2">
-                  {t("common.import")}
-                </Button>
-              </div>
-            </div>
-          </Card>
-        </div>
+      {showExcelImportNotice && (
+        <Modal
+          title={t("admin.participants.importExcel")}
+          onClose={() => setShowExcelImportNotice(false)}
+        >
+          <p className="text-muted-foreground">{t("admin.participants.importExcelUnavailable")}</p>
+        </Modal>
       )}
     </div>
   );

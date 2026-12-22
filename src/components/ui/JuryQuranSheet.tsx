@@ -23,11 +23,9 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
   const questionNumber =
     activeQuestionIndex >= 0 ? activeQuestionIndex + 1 : undefined;
 
-  useEffect(() => {
-    if (!pageNumber) {
-      setIsOpen(false);
-    }
-  }, [pageNumber]);
+  // Without a page there is nothing to show, and the next page should not open
+  // the sheet by itself.
+  if (isOpen && !pageNumber) setIsOpen(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -68,7 +66,7 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
         id={SHEET_ID}
         aria-hidden={!isOpen}
         aria-label={t("jury.quran.title")}
-        className={`fixed inset-y-0 right-0 z-40 flex w-full max-w-xl flex-col bg-slate-950 text-white shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none sm:min-w-[28rem] sm:w-[48vw] ${
+        className={`fixed inset-y-0 right-0 z-40 flex w-full max-w-xl flex-col bg-slate-950 text-white shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none sm:min-w-md sm:w-[48vw] ${
           isOpen ? "translate-x-0" : "pointer-events-none translate-x-full"
         }`}
       >
@@ -94,7 +92,7 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
         aria-expanded={isOpen}
         aria-label={buttonLabel}
         onClick={() => setIsOpen((open) => !open)}
-        className={`fixed bottom-5 right-5 z-50 h-16 w-16 rounded-full text-white shadow-2xl transition-[background-color,transform] duration-300 hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-white motion-reduce:transform-none motion-reduce:transition-none md:bottom-6 md:right-6 ${
+        className={`fixed bottom-5 right-5 z-50 h-16 w-16 rounded-full text-white shadow-2xl transition-[background-color,translate] duration-300 hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-white motion-reduce:hover:translate-y-0 motion-reduce:transition-none md:bottom-6 md:right-6 ${
           isOpen
             ? "bg-red-800 hover:bg-red-700"
             : "bg-slate-900 hover:bg-slate-800"
@@ -102,7 +100,7 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
       >
         <BookOpen
           aria-hidden="true"
-          className={`absolute !size-7 transition-[opacity,transform] duration-300 motion-reduce:transition-none ${
+          className={`absolute size-7! transition-[opacity,rotate,scale] duration-300 motion-reduce:transition-none ${
             isOpen
               ? "rotate-90 scale-50 opacity-0"
               : "rotate-0 scale-100 opacity-100"
@@ -110,7 +108,7 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
         />
         <X
           aria-hidden="true"
-          className={`absolute !size-7 transition-[opacity,transform] duration-300 motion-reduce:transition-none ${
+          className={`absolute size-7! transition-[opacity,rotate,scale] duration-300 motion-reduce:transition-none ${
             isOpen
               ? "rotate-0 scale-100 opacity-100"
               : "-rotate-90 scale-50 opacity-0"

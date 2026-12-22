@@ -26,24 +26,27 @@ A comprehensive web-based platform for managing and judging Quranic memorization
 - **Weighted Scoring**: Category-based point deduction system
 - **Bonus Points**: Overall performance bonuses per participant
 - **Score Validation**: Automatic validation rules (e.g., 3+ Hifdh corrections void question)
-- **Export Capabilities**: CSV export for final results
+- **Export Capabilities**: Excel export of the results
 
 ## Tech Stack
 
-- **Frontend**: React 18, TypeScript, Vite
-- **Styling**: TailwindCSS, Shadcn/ui components
+- **Frontend**: React 19 with the React Compiler, TypeScript 7
+- **Styling**: Tailwind CSS 4, Shadcn/ui components
 - **Backend**: Firebase/Firestore
 - **State Management**: TanStack Query (React Query)
 - **Routing**: TanStack Router
 - **Internationalization**: React i18next (English/Portuguese)
-- **Build Tools**: Vite, ESLint, PostCSS
+- **Tooling**: [Vite+](https://viteplus.dev) (Vite, Vitest and Oxlint behind one `vp` command); the React Compiler and the type check run on [Oxc](https://oxc.rs)
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js (v18 or higher)
-- npm or yarn
+- Node.js 24 (see `.node-version`)
+- npm
+- Java 25+ (only for the Firestore emulator)
 - Firebase project with Firestore enabled
+
+[mise](https://mise.jdx.dev) users get the right Node and Java with `mise install`.
 
 ### Installation
 
@@ -79,10 +82,37 @@ A comprehensive web-based platform for managing and judging Quranic memorization
    npm run dev
    ```
 
+   To work without a Firebase project, `npm run journey:up` starts the app
+   against a local Firestore emulator that keeps its data between runs.
+
 ### Building for Production
 
 ```bash
 npm run build
+```
+
+### Checks
+
+```bash
+npm run validate             # everything below at the same time; what CI runs
+
+npm run check                # lint and type check (vp check)
+npm run test:unit            # unit and component tests
+npm run test:rules:emulator  # Firestore rules, against the emulator
+npm run test:e2e:emulator    # Playwright, against a seeded emulator
+```
+
+`validate` takes about 15 seconds on a 16-thread machine. The first run on a new
+machine also needs `npx playwright install chromium`.
+
+The browser tests run in parallel, each worker with its own database, reloaded
+before every test, and its own copy of the production build. `E2E_WORKERS=2`
+changes how many run at once, and `E2E_DEV=1` serves the dev server instead, for
+readable stack traces. To run a single spec:
+
+```bash
+npx firebase emulators:exec --only firestore --project demo-fip-hifz \
+  --config firebase.test.json "npx playwright test juryLogin"
 ```
 
 ## Project Structure
@@ -128,10 +158,10 @@ public/                  # Public static files
 
 ### Performance Optimizations
 
-- **Centralized Firestore Listeners**: Prevents memory leaks and duplicate subscriptions
-- **Optimistic UI Updates**: Immediate feedback with conflict resolution
-- **Real-time Synchronization**: Automatic updates across all connected clients
-- **Efficient Query Management**: Memoized queries and smart caching
+- **External Participant Photos**: New and migrated participant photos are resized client-side (≤800px JPEG) and stored in `events/{eventId}/participantPhotos/{participantId}` (`hasPhoto` flag on the participant doc), fetched on demand only on `/big-screen` and the edit form. Existing events with inline `participants.photo` continue to work without requiring a migration.
+- **Centralized, Lingering Firestore Listeners**: Shared per-`QueryClient` listeners (`useFirestoreListener`) stay open for 60 s across route transitions (`/participants` ↔ `/admin`) and are evicted on event switch or logout, avoiding persistent disk caching of children's personal data.
+- **Split Listeners & Incremental Scoring**: Admin control screens subscribe to `useParticipantsList` (participants only, no scores/adjustments), while `/participants` maintains an incremental per-participant index (`IncrementalScoringStore`) with cached assignment hashes.
+- **Static Assets & Code Splitting**: Vendor/route/tab chunking with offline-safe `LazyBoundary` + idle preloading, lossless WOFF2 fonts and lossless WebP randomizer background, deferred production-only Analytics, and `immutable` cache headers on `/assets/**` and `/quran/**`.
 
 ## Usage
 
@@ -157,7 +187,8 @@ public/                  # Public static files
 ## Database Scripts
 
 The `scripts/` directory contains utilities for:
-- Participant data import/export
+- Participant data import/export (`scripts/import-participants.mts`)
+- Offline photo migration (`scripts/migrate-participant-photos.mts` — dry-run by default, pass `--apply` to move inline participant photos to `participantPhotos/{id}`)
 - Score management and cleanup
 - Quran page image handling
 - Database maintenance
