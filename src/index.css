@@ -127,7 +127,7 @@
 @theme inline {
   --font-cera: "Cera", sans-serif;
   --font-cera-pro: "CeraPRO", sans-serif;
-  --font-sans: "CeraPRO", "Cera", system-ui, sans-serif;
+  --font-sans: "CeraPRO", system-ui, sans-serif;
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);

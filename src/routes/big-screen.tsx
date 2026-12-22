@@ -205,6 +205,7 @@ const BigScreen = () => {
                 pageNumber={activeQuestion ?? 1}
                 questionNumber={questionNumber || undefined}
                 hasAssignedQuestions={assignedQuestions.length > 0}
+                preloadPages={assignedQuestions}
               />
             </div>
           </div>

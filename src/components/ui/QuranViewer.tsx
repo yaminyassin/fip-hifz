@@ -1,4 +1,4 @@
-import { useQuranPage } from "@/hooks/useQuranPage";
+import { preloadQuranPages, useQuranPage } from "@/hooks/useQuranPage";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
@@ -7,12 +7,15 @@ type QuranViewerProps = {
   pageNumber?: number;
   questionNumber?: number;
   hasAssignedQuestions?: boolean;
+  /** Loaded once the visible page is there, so they do not slow it down. */
+  preloadPages?: readonly number[];
 };
 
 export function QuranViewer({
   pageNumber,
   questionNumber,
   hasAssignedQuestions = true,
+  preloadPages = [],
 }: QuranViewerProps) {
   const { t } = useTranslation();
 
@@ -57,6 +60,7 @@ export function QuranViewer({
         <div className="border-2 border-slate-800 flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
           <img
             src={url}
+            onLoad={() => preloadQuranPages(preloadPages)}
             onError={() => setFailedUrl(url)}
             alt={t("randomizer.questionLabel", { number: pageNumber })}
             className="h-full w-full object-contain"

@@ -314,3 +314,15 @@ Defects that came up along the way, all fixed:
 - An interrupted `npm run validate` could report success, and a killed one could
   leave servers running that blocked the next run.
 - `npm run verify:emulator` failed on the data of `npm run seed:emulator`.
+
+**Loading and data use**, after the update:
+
+- A mark is saved with one write instead of two once evaluation has started, and
+  with one round trip less.
+- After the visible Quran page, the audience screens load the other assigned pages
+  of the active participant.
+- The Firebase download is a third smaller: `re2js` is replaced by a stub in
+  `vite.config.ts`, and Analytics loads after the page. Remove the stub if the app
+  ever uses Firestore pipeline queries.
+- Going back to the results within 10 minutes reads nothing again (was 1 minute).
+- Browsers check for a new version on every visit, instead of once an hour.

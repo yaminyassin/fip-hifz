@@ -79,7 +79,10 @@ async function writeEvaluationDocument(
   );
 
   await runTransaction(db, async (transaction) => {
-    const participantSnapshot = await transaction.get(participantRef);
+    const [participantSnapshot, existing] = await Promise.all([
+      transaction.get(participantRef),
+      transaction.get(evaluationRef),
+    ]);
     if (!participantSnapshot.exists()) {
       throw new Error(`Participant ${JSON.stringify(participantId)} does not exist`);
     }
@@ -99,13 +102,14 @@ async function writeEvaluationDocument(
       throw new Error("Participant question page changed before the evaluation write completed");
     }
     // Preserve the original createdAt on re-saves; only stamp it on first write.
-    const existing = await transaction.get(evaluationRef);
     const now = Timestamp.now();
     const timestamps = existing.exists()
       ? { updatedAt: now }
       : { createdAt: now, updatedAt: now };
     transaction.set(evaluationRef, { ...data, ...timestamps }, { merge: true });
-    transaction.update(participantRef, { evaluationStarted: true });
+    if (participant.evaluationStarted !== true) {
+      transaction.update(participantRef, { evaluationStarted: true });
+    }
   });
 }
 

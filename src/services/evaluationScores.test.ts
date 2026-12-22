@@ -41,12 +41,13 @@ const config = {
 
 function transactionFor(
   category = "CAT_A",
-  assignedQuestions: readonly number[] = [27]
+  assignedQuestions: readonly number[] = [27],
+  evaluationStarted = false
 ) {
   return {
     get: vi.fn().mockResolvedValue({
       exists: () => true,
-      data: () => ({ category, assignedQuestions }),
+      data: () => ({ category, assignedQuestions, evaluationStarted }),
     }),
     set: vi.fn(),
     update: vi.fn(),
@@ -91,6 +92,24 @@ describe("evaluation writes", () => {
       expect.objectContaining({ path: "events/demo-2026/participants/amina_rahman" }),
       { evaluationStarted: true }
     );
+  });
+
+  it("leaves the participant alone once evaluation has started", async () => {
+    const transaction = transactionFor("CAT_A", [27], true);
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+
+    await saveJuryEvaluationInputs({
+      eventId: "demo-2026",
+      participantId: "amina_rahman",
+      juryId: "jury-one",
+      categoryId: "CAT_A",
+      config,
+      values: {},
+      assignedQuestions: [27],
+    });
+
+    expect(transaction.set).toHaveBeenCalledOnce();
+    expect(transaction.update).not.toHaveBeenCalled();
   });
 
   it("writes jury inputs through the same participant sentinel transaction", async () => {

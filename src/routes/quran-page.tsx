@@ -114,6 +114,7 @@ const QuranPageContent = () => {
               pageNumber={activeQuestion}
               questionNumber={questionNumber || undefined}
               hasAssignedQuestions={assignedQuestions.length > 0}
+              preloadPages={assignedQuestions}
             />
           </div>
         </div>

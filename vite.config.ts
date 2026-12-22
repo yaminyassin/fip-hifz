@@ -25,6 +25,9 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
+      // A regex engine that Firestore only uses for pipeline queries. The app has
+      // none, and it is a third of the Firebase download.
+      re2js: path.resolve(import.meta.dirname, "./src/lib/re2jsStub.ts"),
     },
   },
   build: {
@@ -34,7 +37,7 @@ export default defineConfig(({ command }) => ({
         // changes.
         codeSplitting: {
           groups: [
-            { name: "firebase", test: /node_modules\/@?firebase\// },
+            { name: "firebase", test: /node_modules\/@?firebase\/(?!analytics|installations)/ },
             { name: "react", test: /node_modules\/(react|react-dom|scheduler)\// },
             { name: "tanstack", test: /node_modules\/@tanstack\// },
             { name: "i18n", test: /node_modules\/(i18next|react-i18next)/ },

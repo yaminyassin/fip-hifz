@@ -7,7 +7,7 @@ import { listen, type Snapshot } from "@/lib/listen";
  * An unused listener stays open this long, so that switching pages does not
  * open it again.
  */
-const DEFAULT_LINGER_MS = 60_000;
+const DEFAULT_LINGER_MS = 10 * 60_000;
 
 interface Subscriber {
   onData: (snapshot: Snapshot, isFirst: boolean) => void;
