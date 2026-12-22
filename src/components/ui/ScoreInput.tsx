@@ -19,7 +19,6 @@ export interface ScoreInputProps {
   step?: number;
 }
 
-/** `incrementButton` has no button to lower the value. */
 export const ScoreInput = ({
   control,
   label,
@@ -49,7 +48,6 @@ export const ScoreInput = ({
       className={`w-full min-w-0 p-3 ${disabled ? "opacity-60" : ""}`}
       data-testid={`score-input-${label}`}
     >
-      {/* The label goes above the buttons when there is no room next to them. */}
       <div className="flex h-full min-h-9 min-w-0 flex-wrap content-center items-center justify-end gap-x-3 gap-y-2">
         <span className="min-w-20 flex-1 text-xs font-medium leading-tight text-muted-foreground">
           {label}

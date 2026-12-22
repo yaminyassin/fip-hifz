@@ -26,7 +26,6 @@ function baseConfig(
       outputDecimals: 2,
       rounding: "ecmascript-math-round",
     },
-    // A config without categories is invalid.
     categories: {
       FIXTURE_CAT: {
         id: "FIXTURE_CAT",
@@ -46,10 +45,6 @@ function baseConfig(
   };
 }
 
-/**
- * Trial 2 of docs/migrations/phase-1-evaluation-model.md, section 5: decimal
- * weights, a subtracted and an added section, a void rule, and an added bonus.
- */
 export function buildTrialWeightedConfig(): EventEvaluationConfigV2 {
   const categories: Record<string, EventCategoryDefinition> = {
     S: {
@@ -181,10 +176,6 @@ export function buildTrialWeightedConfig(): EventEvaluationConfigV2 {
   });
 }
 
-/**
- * Trial 3 of the same section: three subtracted weights, an added one, an added
- * bonus, and a subtracted adjustment.
- */
 export function buildTrialShapesConfig(): EventEvaluationConfigV2 {
   const categories: Record<string, EventCategoryDefinition> = {
     ONE: {
@@ -340,10 +331,6 @@ export function buildTrialShapesConfig(): EventEvaluationConfigV2 {
   });
 }
 
-/**
- * The override action fixtures of the same section. Each case has a `flag`
- * value of its own, so the rules do not trigger each other.
- */
 export function buildOverrideMatrixConfig(): EventEvaluationConfigV2 {
   const questionTypes: Record<string, QuestionTypeDefinition> = {
     sec: {
@@ -386,28 +373,24 @@ export function buildOverrideMatrixConfig(): EventEvaluationConfigV2 {
   });
 
   const overrideRules: readonly QuestionOverrideRule[] = [
-    // Case 1: setSectionImpact only.
     {
       id: "r1-section-only",
       priority: 10,
       when: { kind: "all", conditions: [flagCondition(1)] },
       action: { kind: "setSectionImpact", questionTypeId: "sec", impact: 2 },
     },
-    // Case 2: setQuestionScore only.
     {
       id: "r2-set-score",
       priority: 20,
       when: { kind: "all", conditions: [flagCondition(2)] },
       action: { kind: "setQuestionScore", score: 75 },
     },
-    // Case 3: voidQuestion only.
     {
       id: "r3-void",
       priority: 30,
       when: { kind: "all", conditions: [flagCondition(3)] },
       action: { kind: "voidQuestion" },
     },
-    // Case 4: section override followed by a terminal rule — terminal wins.
     {
       id: "r4a-section",
       priority: 40,
@@ -420,7 +403,6 @@ export function buildOverrideMatrixConfig(): EventEvaluationConfigV2 {
       when: { kind: "all", conditions: [flagCondition(4)] },
       action: { kind: "setQuestionScore", score: 80 },
     },
-    // Case 5: terminal rule before a section override — later rule unreached.
     {
       id: "r5a-terminal",
       priority: 50,
@@ -433,7 +415,6 @@ export function buildOverrideMatrixConfig(): EventEvaluationConfigV2 {
       when: { kind: "all", conditions: [flagCondition(5)] },
       action: { kind: "setSectionImpact", questionTypeId: "sec", impact: 1 },
     },
-    // Case 6: multiple terminal matches — lower priority wins.
     {
       id: "r6a-lower-priority-score",
       priority: 60,
@@ -446,7 +427,6 @@ export function buildOverrideMatrixConfig(): EventEvaluationConfigV2 {
       when: { kind: "all", conditions: [flagCondition(6)] },
       action: { kind: "voidQuestion" },
     },
-    // Case 7: multiple section overrides for one section — lower priority wins.
     {
       id: "r7a-lower-priority-section",
       priority: 70,
@@ -469,7 +449,6 @@ export function buildOverrideMatrixConfig(): EventEvaluationConfigV2 {
   });
 }
 
-/** Case 8: two rules sharing one priority — config parsing must fail. */
 export function buildPriorityTieConfig(): unknown {
   const config = buildOverrideMatrixConfig();
   const tiedRules: QuestionOverrideRule[] = [

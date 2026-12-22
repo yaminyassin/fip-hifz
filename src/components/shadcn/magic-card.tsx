@@ -10,8 +10,6 @@ interface MagicCardProps {
   gradientOpacity?: number;
 }
 
-// Written straight to the element: the glow follows the pointer without a
-// React render per movement.
 function moveGlow({ currentTarget, clientX, clientY }: PointerEvent<HTMLDivElement>) {
   const { left, top } = currentTarget.getBoundingClientRect();
   currentTarget.style.setProperty("--glow-x", `${clientX - left}px`);

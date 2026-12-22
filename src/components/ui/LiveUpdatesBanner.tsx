@@ -14,15 +14,6 @@ const TONES = {
   },
 };
 
-/**
- * Says that what is on screen may be out of date: the connection is lost
- * (Firestore reconnects by itself) or a listener died (only a reload helps).
- *
- * The audience variant is a corner badge outside the page flow. The projector
- * pages fill the screen exactly and nobody can scroll them, so a banner in the
- * flow would push the bottom of the Quran page off it. It leaves out
- * Firestore's message, which only an operator needs.
- */
 export const LiveUpdatesBanner = ({
   variant = "operator",
 }: {

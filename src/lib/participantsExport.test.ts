@@ -113,7 +113,6 @@ describe("participants export", () => {
       ]),
     });
 
-    // Sheets follow the jury ids: one, three, two.
     expect(names.slice(2, -1)).toEqual(["Ustadh A B", "same name", "Same Name (2)"]);
   });
 });

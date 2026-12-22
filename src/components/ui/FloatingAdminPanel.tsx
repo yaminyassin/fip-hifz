@@ -12,7 +12,6 @@ import { Card } from "@/components/shadcn/card";
 
 export function FloatingAdminPanel() {
   const { t } = useTranslation();
-  // No listener of its own: the admin page already follows this list.
   const { data: participants = [] } = useParticipantsList();
   const activeParticipant = participants.find((participant) => participant.isActive) ?? null;
   const { currentEvent } = useEvent();
@@ -55,13 +54,11 @@ export function FloatingAdminPanel() {
 
   const { id: participantId, isDone, activeQuestion } = activeParticipant;
   const questions = activeParticipant.assignedQuestions ?? [];
-  // -1 while the page on screen is not one of the assigned ones.
   const currentIndex = questions.indexOf(activeQuestion);
   const prevPage = questions[currentIndex - 1];
   const nextPage = questions[currentIndex + 1];
 
   return (
-    // Below the dialogs (z-50): it would cover their Save button.
     <div className="fixed bottom-4 right-4 z-40 w-96 max-w-[calc(100vw-2rem)]">
       <Card className="p-4 bg-background/95 backdrop-blur-xs shadow-lg">
         <div className="mb-4 pb-4 border-b">

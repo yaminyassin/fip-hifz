@@ -11,10 +11,6 @@ import { LiveUpdatesBanner } from "@/components/ui/LiveUpdatesBanner";
 import { useEvent } from "@/contexts/EventContext";
 import type { EventEvaluationConfigV2 } from "@/evaluation/types";
 
-/**
- * The Juz range of the category, or its pages when the config has no Juz. Null
- * when the category is not in the config.
- */
 function categoryRangeDisplay(
   config: EventEvaluationConfigV2 | null,
   categoryId: string
@@ -45,14 +41,11 @@ const BigScreen = () => {
     useActiveParticipant();
   const { photo, isLoading: isLoadingPhoto } = useParticipantPhoto(participant);
   const photoSrc = toPhotoDataUrl(photo);
-  const containerHeight = useWindowHeight() - 48; // 48px for padding (24px top + 24px bottom)
-  // Approximately 60% of the available height, which leaves the rest for the
-  // participant details; 24px for the gap.
+  const containerHeight = useWindowHeight() - 48;
   const imageContainerHeight = Math.floor(containerHeight * 0.6) - 24;
 
   const assignedQuestions = participant?.assignedQuestions ?? [];
   const activeQuestion = participant?.activeQuestion;
-  // 1-based; 0 when the active page is not one of the assigned ones.
   const questionNumber =
     activeQuestion === undefined ? 0 : assignedQuestions.indexOf(activeQuestion) + 1;
 
@@ -62,7 +55,6 @@ const BigScreen = () => {
       style={{ height: `${containerHeight}px` }}
     >
       <div className="max-w-[1800px] mx-auto h-full">
-        {/* Toasts are not shown on this page, see src/lib/notify.ts. */}
         <LiveUpdatesBanner variant="audience" />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full">
           <div className="flex flex-col gap-6 h-full overflow-hidden">

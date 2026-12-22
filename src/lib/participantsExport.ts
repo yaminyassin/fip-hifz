@@ -18,7 +18,6 @@ type Row = Record<string, string | number>;
 export interface ParticipantsExport {
   config: EventEvaluationConfigV2;
   participants: readonly ParticipantWithScores[];
-  /** Export only what these juries scored; empty exports every jury. */
   onlyJuries: readonly string[];
   juryNames: ReadonlyMap<string, string>;
   activeJuryIds: readonly string[];
@@ -39,14 +38,12 @@ function restrictToJuries(
   const total = juryIds.reduce((sum, id) => sum + participant.juryResults[id].juryFinal, 0);
   return {
     ...participant,
-    // Not ranked yet, whoever has scored already: the same as without a filter.
     finalScore: participant.isDone ? total / juryIds.length : -1,
     juryIds: [...juryIds].sort(),
     juryResults: Object.fromEntries(juryIds.map((id) => [id, participant.juryResults[id]])),
   };
 }
 
-/** Excel refuses some characters, more than 31 of them, and a name used twice. */
 function sheetName(workbook: WorkBook, wanted: string): string {
   const base = wanted.replace(/[[\]:*?/\\]/g, " ").trim() || "Jury";
   const taken = new Set(workbook.SheetNames.map((name) => name.toLowerCase()));
@@ -185,8 +182,6 @@ export function buildParticipantsWorkbook(xlsx: XlsxModule, options: Participant
   return workbook;
 }
 
-/** Downloads the workbook. The spreadsheet library is only fetched here, by the
- * people who export. */
 export async function downloadParticipantsExport(
   fileName: string,
   options: ParticipantsExport

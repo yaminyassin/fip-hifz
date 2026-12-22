@@ -65,7 +65,6 @@ test.describe("publishing new scoring rules", () => {
     await admin.getByTestId("config-rescore-accept").click();
     await expect(admin.getByText(/published/i).first()).toBeVisible();
 
-    // Scores under the previous rules do not count any more.
     const row = ranking.getByRole("row").filter({ hasText: "Zainab Haddad" });
     await expect(row.getByText("100.50 pts")).toHaveCount(0);
 
@@ -84,7 +83,6 @@ test.describe("publishing new scoring rules", () => {
     await expect(page.getByTestId("config-valid")).toBeVisible();
     await page.getByLabel(/base score/i).fill("80");
 
-    // Another organiser, in the meantime.
     const other = await page.context().newPage();
     await seedAuthenticatedSession(other, { eventId: EVENT_ID });
     await other.goto(`/admin?event=${EVENT_ID}`);

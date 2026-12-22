@@ -8,9 +8,6 @@ import { validateEvaluationConfig } from "../configValidation";
 
 const AT = Timestamp.fromDate(new Date("2026-01-01T00:00:00.000Z"));
 
-/**
- * Renaming a label must not invalidate recorded scores; changing a weight must.
- */
 describe("scoringFingerprint ignores presentation, contentHash does not", () => {
   it("a category label change is cosmetic: fingerprint stable, contentHash moves", async () => {
     const published = await buildExampleEvaluationConfig(AT);

@@ -9,24 +9,18 @@ import { fileURLToPath } from "node:url";
  */
 
 export interface RosterEntry {
-  /** Row number ("Nº") on the source sheet. */
   row: number;
   name: string;
   age: number;
-  /** Province as written on the sheet. Provenance only — not persisted. */
   province: string;
-  /** English country name, as required by AVAILABLE_COUNTRIES. */
   country: string;
-  /** Madrassa. Empty when the sheet shows a blank or a "------" placeholder. */
   school: string;
   category: string;
 }
 
 export interface DeferredEntry extends Omit<RosterEntry, "category" | "age"> {
   age: number | null;
-  /** The group heading the sheet shows instead of a leaf category. */
   sheetGroup: string;
-  /** The leaf categories this row could resolve to. */
   candidates: readonly string[];
 }
 
@@ -49,10 +43,6 @@ export function rosterFileExists(url: URL = ROSTER_MODULE_URL): boolean {
   return existsSync(fileURLToPath(url));
 }
 
-/**
- * Loads a roster, or says how to get one when the file is absent, as in a fresh
- * clone.
- */
 export async function loadRoster(
   url: URL = ROSTER_MODULE_URL
 ): Promise<RosterModule> {
@@ -65,7 +55,6 @@ export async function loadRoster(
         `scripts/data/ahlul-quran-mozambique-participants.ts and fill in the sheet.`
     );
   }
-  // Computed, so that type-checking does not need the gitignored file.
   const specifier = url.href;
   const loaded = (await import(specifier)) as Partial<RosterModule>;
   if (!Array.isArray(loaded.ROSTER) || !Array.isArray(loaded.DEFERRED)) {

@@ -14,8 +14,6 @@ import type {
 import { rememberLastEvent } from "@/lib/eventIdentity";
 import { subscribeToEvaluationConfig } from "@/services/evaluationConfig";
 
-/** Only `ready` comes with a config. Nothing falls back to a default one:
- * scored pages wait behind `<EvaluationConfigGate>`. */
 export type EvaluationConfigStatus = "idle" | "loading" | "ready" | "failClosed";
 
 interface EventContextType {
@@ -24,8 +22,6 @@ interface EventContextType {
   evaluationConfig: EventEvaluationConfigV2 | null;
   evaluationDescriptor: EventEvaluationDescriptorV2 | null;
   evaluationConfigError: string | null;
-  /** False while the server cannot be reached: what is on screen may be out of
-   * date, and nothing is being saved. */
   isConnected: boolean;
 }
 
@@ -54,14 +50,12 @@ interface LoadedConfig {
 }
 
 interface EventProviderProps {
-  /** From the URL, see src/routes/__root.tsx. */
   currentEvent: string | null;
   children: ReactNode;
 }
 
 export const EventProvider = ({ currentEvent, children }: EventProviderProps) => {
   const [loadedConfig, setLoadedConfig] = useState<LoadedConfig | null>(null);
-  // Firestore notices a lost connection eventually, the browser at once.
   const [isServerReachable, setIsServerReachable] = useState(true);
   const isOnline = useSyncExternalStore(subscribeToOnline, () => navigator.onLine);
 

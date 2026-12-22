@@ -39,7 +39,6 @@ const STATUS_CLASSES: Record<DisplayStatus, string> = {
 };
 
 function displayStatusOf(participant: Participant): DisplayStatus {
-  // Done takes precedence.
   if (participant.isDone) return "completed";
   return participant.isActive ? "active" : "pending";
 }

@@ -16,10 +16,8 @@ import type {
  * assignment hash covers it.
  */
 
-/** Ids this module minted; anything else was chosen deliberately. */
 const GENERATED_ID = /^(CAT|qt|adj|input|rule)_\d+$/;
 
-/** Like the existing ids, e.g. `judge_correction`. */
 export function slugifyConfigId(label: string): string {
   return label
     .normalize("NFD")
@@ -30,7 +28,6 @@ export function slugifyConfigId(label: string): string {
     .slice(0, 60);
 }
 
-/** Allocates `base`, or `base_2`, `base_3`… if it is taken. */
 function uniqueId(base: string, taken: Set<string>): string {
   if (!taken.has(base)) {
     taken.add(base);
@@ -46,7 +43,6 @@ function uniqueId(base: string, taken: Set<string>): string {
   throw new Error(`unable to allocate a unique config id for "${base}"`);
 }
 
-/** The id stays when it was published or chosen by hand. */
 function resolveId(
   currentId: string,
   label: string,
@@ -59,8 +55,6 @@ function resolveId(
   }
   const slug = slugifyConfigId(label);
   if (slug === "") {
-    // The label is only punctuation or emoji. The generated id is better than
-    // an empty one, which is invalid.
     taken.add(currentId);
     return currentId;
   }
@@ -83,13 +77,9 @@ function remapInputs(
 
 export interface IdNormalizationResult {
   draft: ConfigDraft;
-  /** old id -> new id, for anything that moved. Empty when nothing changed. */
   renamed: Map<string, string>;
 }
 
-/**
- * @param publishedIds the ids of the published config; empty for a new event.
- */
 export function normalizeGeneratedIds(
   draft: ConfigDraft,
   publishedIds: ReadonlySet<string> = new Set()
@@ -97,7 +87,6 @@ export function normalizeGeneratedIds(
   const renamed = new Map<string, string>();
 
   const questionTypeIds = new Set<string>();
-  // old questionTypeId -> (old inputId -> new inputId)
   const inputMaps = new Map<string, Map<string, string>>();
   const questionTypes: Record<string, QuestionTypeDefinition> = {};
 
@@ -121,7 +110,6 @@ export function normalizeGeneratedIds(
     questionTypes[id] = { ...questionType, id, inputs } as QuestionTypeDefinition;
   }
 
-  // Old questionTypeId -> new, so rules can be rewritten.
   const questionTypeRename = new Map<string, string>();
   for (const questionType of Object.values(draft.questionTypes)) {
     const moved = renamed.get(questionType.id);
@@ -189,7 +177,6 @@ export function normalizeGeneratedIds(
       };
     }
 
-    // Nothing refers to a rule's id, but validation messages show it.
     const id = resolveId(
       rule.id,
       `${conditions[0]?.input.inputId ?? "rule"}_${action.kind}`,

@@ -18,8 +18,8 @@ from typing import List, Dict, Any, Tuple
 
 BATCH_SIZE = 5
 MAX_RETRIES = 5
-RETRY_DELAY = 3  # seconds between retries
-BATCH_DELAY = 2  # seconds between batches to prevent overloading
+RETRY_DELAY = 3
+BATCH_DELAY = 2
 COLLECTION_NAME = 'quran'
 
 class QuranImageUploader:
@@ -106,7 +106,7 @@ class QuranImageUploader:
             try:
                 return int(filename.stem)
             except ValueError:
-                return float('inf')  # Put non-numeric files at the end
+                return float('inf')
         
         png_files.sort(key=get_page_number)
         return png_files
@@ -240,7 +240,7 @@ class QuranImageUploader:
                 
                 if missing_files:
                     print("❌ Missing files:")
-                    for missing_file in missing_files[:10]:  # Show first 10 missing files
+                    for missing_file in missing_files[:10]:
                         print(f"   - {missing_file.name}")
                     if len(missing_files) > 10:
                         print(f"   ... and {len(missing_files) - 10} more")

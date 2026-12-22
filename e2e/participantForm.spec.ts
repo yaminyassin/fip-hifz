@@ -27,7 +27,6 @@ test.describe("/admin: editing a participant", () => {
       .getByRole("button", { name: "Edit" })
       .click();
 
-    // While the form is open, the competition moves on.
     await updateDoc(participantRef(), { isDone: true, activeQuestion: 202 });
 
     await page.getByLabel("School").fill("New School");
@@ -36,9 +35,7 @@ test.describe("/admin: editing a participant", () => {
 
     expect((await getDoc(participantRef())).data()).toMatchObject({
       school: "New School",
-      // Not in the day/time format this form writes: it must survive.
       scheduled: "2",
-      // Changed elsewhere since the form was opened.
       isDone: true,
       activeQuestion: 202,
       isActive: false,

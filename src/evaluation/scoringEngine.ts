@@ -62,10 +62,6 @@ function adjustmentCap(adjustment: ParticipantAdjustmentDefinition): number {
     : adjustment.additionCap;
 }
 
-/**
- * A value has to be finite, within its bounds, and on a step (within 1e-9).
- * Informational values are checked too, although they do not count.
- */
 export function validateQuestionValues(
   config: EventEvaluationConfigV2,
   values: QuestionValueMap
@@ -202,7 +198,6 @@ function evaluateCondition(
     case "lt":
       return raw < condition.value;
   }
-  // Exhaustiveness guard; config validation already rejects unknown operators.
   void config;
   return false;
 }
@@ -324,9 +319,6 @@ export interface JuryScoreResult {
   questionResults: readonly QuestionScoreResult[];
 }
 
-/**
- * Needs the marks of every assigned question; without one there is no score.
- */
 export function scoreJury(
   config: EventEvaluationConfigV2,
   assignedQuestionNumbers: readonly number[],
@@ -413,9 +405,6 @@ export function scoreJury(
   };
 }
 
-/**
- * By `juryId`, so that the result does not depend on the order of the records.
- */
 export function scoreParticipant(
   juryResultsByJuryId: ReadonlyMap<string, JuryScoreResult>
 ): EngineResult<number> {
@@ -426,7 +415,6 @@ export function scoreParticipant(
   let sum = 0;
   for (const juryId of sortedJuryIds) {
     const juryFinal = juryResultsByJuryId.get(juryId)!.juryFinal;
-    // The last chance to stop a score that is not a number.
     if (!Number.isFinite(juryFinal)) {
       return { ok: false, errors: [`non-finite jury final for jury "${juryId}"`] };
     }

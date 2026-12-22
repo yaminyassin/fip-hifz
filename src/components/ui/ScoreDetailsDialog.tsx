@@ -43,7 +43,6 @@ interface Aggregate {
   perQuestion: PerQuestionRow[];
 }
 
-/** The average of one or more jury results, section by section. */
 function aggregateResults(
   config: EventEvaluationConfigV2,
   results: readonly JuryScoreResult[]
@@ -118,7 +117,6 @@ export const ScoreDetailsDialog = ({
 
   const { juryIds, juryResults } = participant;
 
-  // Fewer are counted when a jury finished without scoring every question.
   const expectedJuryCount = countExpectedJuries(
     participant,
     juryMembers.filter((jury) => jury.isActive).map(({ id }) => id)

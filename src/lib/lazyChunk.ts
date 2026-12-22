@@ -1,7 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
-// Matches React.lazy's own generic bound (`ComponentType<any>`) so prop types
-// are preserved verbatim without contravariance errors on `ComponentType<P>`.
 // oxlint-disable-next-line typescript/no-explicit-any
 type AnyComponent = ComponentType<any>;
 
@@ -11,10 +9,6 @@ export interface LazyChunk<T extends AnyComponent> {
   reset: () => void;
 }
 
-/**
- * `React.lazy` that can load ahead and try again: by itself it never recovers
- * from a failed download.
- */
 export function createLazyChunk<T extends AnyComponent>(
   loader: () => Promise<{ default: T }>
 ): LazyChunk<T> {
@@ -57,10 +51,6 @@ export function createLazyChunk<T extends AnyComponent>(
   };
 }
 
-/**
- * Loads chunks once the page is idle, so that they are there if the connection
- * drops later.
- */
 export function scheduleIdlePreload(
   chunks: ReadonlyArray<{ preload: () => void }>
 ): () => void {

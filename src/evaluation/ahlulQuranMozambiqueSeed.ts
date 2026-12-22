@@ -32,12 +32,10 @@ export const AHLUL_QURAN_MOZAMBIQUE_CONFIG_VERSION =
 interface CategorySpec {
   id: string;
   label: string;
-  /** Inclusive Juz span, as written on the organizer's sheet. */
   juz: { start: number; end: number };
   questionCount: number;
 }
 
-/** The organizer's sheet, verbatim. "(n Q)" is the question count. */
 const CATEGORY_SPECS: readonly CategorySpec[] = [
   { id: "A1", label: "A1 — 1 Juz (Juz Amma)", juz: { start: 30, end: 30 }, questionCount: 2 },
   { id: "A2", label: "A2 — 1 Juz (Alif Lam Mim)", juz: { start: 1, end: 1 }, questionCount: 2 },
@@ -72,11 +70,6 @@ function juzForPage(page: number): number {
   return entry.juz;
 }
 
-/**
- * Consecutive slots of `floor(total / count)` pages; the last one takes the
- * remainder. This gives every category split in
- * docs/migrations/phase-1-evaluation-model.md.
- */
 export function splitIntoSlots(
   startPage: number,
   endPage: number,
@@ -93,7 +86,6 @@ export function splitIntoSlots(
     slots.push({
       questionNumber: index + 1,
       pageRange: { startPage: cursor, endPage: slotEnd },
-      // For display only; `pageRange` decides.
       sourceJuzRange: { start: juzForPage(cursor), end: juzForPage(slotEnd) },
     });
     cursor = slotEnd + 1;
@@ -155,9 +147,6 @@ const informational = (
   role: "informational",
 });
 
-/**
- * Jurors see these labels. The wording is that of the app's own translations.
- */
 const questionTypes: Record<string, QuestionTypeDefinition> = {
   hifdh: {
     id: "hifdh",
@@ -249,16 +238,13 @@ const participantAdjustments: Record<string, ParticipantAdjustmentDefinition> = 
 
 const scoringSection = {
   baseScorePerQuestion: 100,
-  // Every question type subtracts, so a question can never exceed the base.
   questionBounds: { min: 0, max: 100 },
-  // Headroom above questionBounds.max for the additive overall bonus (cap 5).
   finalBounds: { min: 0, max: 105 },
   missingQuestionPolicy: "incompleteEvaluation" as const,
   outputDecimals: 2 as const,
   rounding: "ecmascript-math-round" as const,
 };
 
-/** `provisionedAt` is not part of the hashes. */
 export async function buildAhlulQuranMozambiqueConfig(
   provisionedAt: Timestamp
 ): Promise<EventEvaluationConfigV2> {

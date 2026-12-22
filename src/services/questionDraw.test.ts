@@ -21,7 +21,6 @@ vi.mock("firebase/firestore", () => ({
 
 import { drawQuestions } from "./questionDraw";
 
-// One page wide each, so what is drawn is known. Out of order on purpose.
 const slots: CategoryQuestionSlot[] = [
   { questionNumber: 2, pageRange: { startPage: 200, endPage: 200 } },
   { questionNumber: 1, pageRange: { startPage: 100, endPage: 100 } },

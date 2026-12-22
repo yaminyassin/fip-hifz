@@ -71,12 +71,11 @@
             }
             
             if (currentPage === page) {
-                return; // No change needed
+                return;
             }
             
             currentPage = page;
             
-            // Check if page exists first
             fetch(`/api/page_exists/${page}`)
                 .then(response => response.json())
                 .then(data => {
@@ -106,10 +105,8 @@
                 });
         }
         
-        // Poll for updates every 2 seconds
         setInterval(fetchCurrentInfo, 2000);
         
-        // Initial fetch
         fetchCurrentInfo();
     </script>
 </body>

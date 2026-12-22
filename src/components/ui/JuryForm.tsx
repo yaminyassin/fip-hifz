@@ -21,7 +21,6 @@ export const JuryForm = ({ jury, onSuccess, onCancel }: JuryFormProps) => {
   const [name, setName] = useState(jury?.name ?? "");
   const [isNameMissing, setIsNameMissing] = useState(false);
 
-  // The listener in useJuryMembers brings the saved member back.
   const save = useMutation({
     mutationFn: async (eventId: string) => {
       if (jury) {

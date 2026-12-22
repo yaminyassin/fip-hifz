@@ -2,10 +2,6 @@ import React from "react";
 import { useEvent } from "@/contexts/EventContext";
 import { useTranslation } from "react-i18next";
 
-/**
- * Renders its children only once the event's evaluation config is ready. A
- * missing or invalid config is an error on screen; there is no default one.
- */
 export function EvaluationConfigGate({ children }: { children: React.ReactNode }) {
   const { currentEvent, evaluationConfigStatus, evaluationConfigError, isConnected } = useEvent();
   const { t } = useTranslation();

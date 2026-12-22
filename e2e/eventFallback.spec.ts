@@ -1,10 +1,6 @@
 import { test, expect } from "./test";
 import { seedAuthenticatedSession } from "./auth";
 
-/**
- * Without `?event=` a page goes on with the last event of this browser. Without
- * one of those it must never pick an event by itself.
- */
 test.describe("Event identity: no silent demo-2026 fallback", () => {
   test("no ?event= and no persisted event fails closed, never falling back to a trial event", async ({
     page,
@@ -52,15 +48,12 @@ test.describe("Event identity: no silent demo-2026 fallback", () => {
     await seedAuthenticatedSession(page, { eventId: "2026" });
     await page.goto(`/participants?event=2026`);
 
-    // It does not exist, so its config cannot be loaded; it is not "no event".
     await expect(page.getByTestId("evaluation-config-gate-fail-closed")).toBeVisible();
   });
 
   test("the jury roster stays on the same route when there is no event", async ({
     page,
   }) => {
-    // Without an event, /jury shows the juror list outside the config gate.
-    // Searching in it must not invent an event.
     await page.goto(`/jury`);
 
     const search = page.getByRole("searchbox");

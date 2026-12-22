@@ -102,9 +102,6 @@ function participantRow(
   ];
 }
 
-/**
- * A complete participant, because firestore.rules refuses a `{ name }` stub.
- */
 function occupyingParticipant(name: string): Record<string, unknown> {
   return {
     name,
@@ -235,7 +232,6 @@ test("participant importer is dry-run by default, writes canonical documents ato
       activeQuestion: 0,
       hasPhoto: true,
     });
-    // The photo is a document of its own, so lists do not download it.
     expect(maryam.data()).not.toHaveProperty("photo");
     const maryamPhoto = await getDoc(
       doc(firestore, "events", EVENT_ID, "participantPhotos", "import_maryam_ali")

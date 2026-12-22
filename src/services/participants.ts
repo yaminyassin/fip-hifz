@@ -166,7 +166,6 @@ export const updateParticipant = async (
         transaction.delete(photoRef);
         updatePayload.hasPhoto = false;
       }
-      // Clear any legacy inline photo once photos are managed externally.
       if ("photo" in current) {
         updatePayload.photo = deleteField();
       }

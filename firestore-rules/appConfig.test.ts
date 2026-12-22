@@ -116,7 +116,6 @@ describe("app_config/auth_settings", () => {
     const client = await db();
     const ref = doc(client, "events", EVENT_ID, "app_config", "auth_settings");
     await assertSucceeds(setDoc(ref, { eventPassword: "porto-2027-pass" }));
-    // Otherwise anyone could take over the event's login.
     await assertFails(setDoc(ref, { eventPassword: "hijacked" }));
     await assertFails(updateDoc(ref, { eventPassword: "hijacked" }));
     const { deleteDoc } = await import("firebase/firestore");
@@ -145,7 +144,6 @@ describe("app_config/previous_questions", () => {
       "app_config",
       "previous_questions"
     );
-    // services/appConfig.ts createPath
     await assertSucceeds(
       setDoc(ref, {
         previous_questions: [27, 76],
@@ -153,14 +151,12 @@ describe("app_config/previous_questions", () => {
         updatedAt: serverTimestamp(),
       })
     );
-    // addToPreviousQuestions
     await assertSucceeds(
       updateDoc(ref, {
         previous_questions: arrayUnion(101, 102),
         updatedAt: serverTimestamp(),
       })
     );
-    // Replacing the whole list
     await assertSucceeds(
       updateDoc(ref, {
         previous_questions: [5],

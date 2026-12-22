@@ -37,10 +37,6 @@ export function buildDefaultAdjustmentValues(
   return adjustments;
 }
 
-/**
- * The config may have got inputs since the values were saved, so the defaults
- * fill the gaps.
- */
 export function mergeQuestionValues(
   config: EventEvaluationConfigV2,
   stored: QuestionValueMap | undefined
@@ -67,7 +63,6 @@ export function mergeAdjustmentValues(
   return merged;
 }
 
-/** Whether an override rule would void the question with these values. */
 export function questionWouldVoid(
   config: EventEvaluationConfigV2,
   values: QuestionValueMap
@@ -92,9 +87,6 @@ export function orderedEntries<T extends { order: number }>(
   return Object.entries(record).sort(([, a], [, b]) => a.order - b.order);
 }
 
-/**
- * Ties a stored mark to the participant, category and pages it was given for.
- */
 export async function computeAssignmentHash(
   participantId: string,
   categoryId: string,
@@ -133,10 +125,6 @@ export function hasCurrentProvenance(
     document.assignmentHash === assignmentHash;
 }
 
-/**
- * Once every page of the range has been used pages repeat: the competition has
- * to go on.
- */
 export function pickRandomPageFromSlot(
   slot: CategoryQuestionSlot,
   excludedPages: readonly number[] = []
@@ -159,8 +147,6 @@ export function pickRandomPageFromSlot(
   return availablePages[Math.floor(Math.random() * availablePages.length)];
 }
 
-/** The page assigned to each question of the participant's category; 0 when it
- * has not been drawn yet. */
 export function assignedPages(
   participant: Pick<Participant, "assignedQuestions">,
   category: Pick<EventCategoryDefinition, "questionCount">

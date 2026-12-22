@@ -11,10 +11,6 @@ interface SectionProps {
   disabled?: boolean;
 }
 
-/**
- * Override rules: "if the juror enters this, the normal arithmetic does not
- * apply".
- */
 export function OverrideRulesSection({ draft, dispatch, disabled }: SectionProps) {
   const { t } = useTranslation();
 
@@ -267,7 +263,6 @@ export function OverrideRulesSection({ draft, dispatch, disabled }: SectionProps
   );
 }
 
-/** Participant adjustments: applied once per (participant, jury), not per question. */
 export function AdjustmentsSection({ draft, dispatch, disabled }: SectionProps) {
   const { t } = useTranslation();
   const adjustments = Object.values(draft.participantAdjustments).sort(

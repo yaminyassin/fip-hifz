@@ -51,7 +51,7 @@ describe("listen", () => {
     mocks.emit?.(query(["a"], { changes: 0 }));
     expect(onData).toHaveBeenCalledTimes(1);
 
-    mocks.emit?.(query([], { changes: 1 })); // "a" was deleted
+    mocks.emit?.(query([], { changes: 1 }));
     expect(onData).toHaveBeenCalledTimes(2);
   });
 });

@@ -17,26 +17,16 @@ interface DrawRequest {
   eventId: string;
   participantId: string;
   slots: readonly CategoryQuestionSlot[];
-  /** Called with the pages on show after every step; 0 is still rolling. */
   onProgress: (pages: readonly number[]) => void;
 }
 
-/**
- * What went wrong during a draw, reported together: only one toast is visible
- * at a time.
- */
 export interface DrawProblems {
   noSlots: boolean;
-  /** Pages may repeat. */
   previousQuestionsUnreadable: boolean;
-  /** 1-based question numbers that were drawn but never saved. */
   unsavedQuestions: number[];
-  /** The audience screens were never told about the first page: they are still
-   * showing the previous one. */
   activeQuestionNotSet: boolean;
 }
 
-/** How long the numbers roll before each page is revealed. */
 const REVEAL_DELAY_MS = 1000;
 
 /**
@@ -68,8 +58,6 @@ async function assignQuestions(
   await batch.commit();
 }
 
-/** Draws one page per slot, revealing them one by one, and assigns them to the
- * participant. Resolves with what went wrong, or null. */
 export async function drawQuestions({
   eventId,
   participantId,
@@ -88,8 +76,6 @@ export async function drawQuestions({
   const pages = orderedSlots.map(() => 0);
   onProgress([...pages]);
 
-  // If this cannot be read the draw goes on, and the operator is told that a
-  // page may repeat.
   let previousQuestions: number[] = [];
   try {
     previousQuestions = await getPreviousQuestions(eventId);
@@ -104,8 +90,6 @@ export async function drawQuestions({
     onProgress([...pages]);
 
     if (index === 0) {
-      // The audience screens follow this value: show them the first page
-      // without waiting for the rest of the draw.
       try {
         await updateDoc(doc(firestore, "events", eventId, "participants", participantId), {
           activeQuestion: pages[0],
@@ -122,8 +106,6 @@ export async function drawQuestions({
     await assignQuestions(eventId, participantId, pages);
     problems.activeQuestionNotSet = false;
   } catch (error) {
-    // The cards already showed these pages as if they were assigned, so every
-    // one of them is named.
     console.error("Error saving the drawn questions:", error);
     problems.unsavedQuestions = pages.map((_page, index) => index + 1);
   }

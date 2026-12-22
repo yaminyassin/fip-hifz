@@ -73,7 +73,6 @@ async function buildFixtureWrites(
     { eventPassword: "demo", createdAt: FIXED_TIMESTAMP },
   ]);
 
-  // No evaluation descriptor: the app has to refuse this one visibly.
   writes.push([
     doc(firestore, "events", "unconfigured-event"),
     {
@@ -103,7 +102,6 @@ async function buildFixtureWrites(
     photo: "",
   };
 
-  // participant-active: CAT_A, isActive, no scores yet (jury flow starts here).
   writes.push([
     eventPath("participants", "participant-active"),
     {
@@ -136,19 +134,6 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // participant-ranking-done: CAT_A, isDone true, one complete jury
-  // evaluation (jury-one) exercising weights + the additive presentation
-  // bonus + the additive overall_bonus adjustment. Hand-computed expected
-  // final score:
-  //   Q1 (page 27): hifdh impact = 1*3 + 1*2 = 5 (cap 50) -> 5
-  //                 tajweed impact = 0 (cap 30) -> 0
-  //                 presentation impact = 2*1 = 2 (cap 5, add) -> +2
-  //                 score = 100 - 5 - 0 + 2 = 97
-  //   Q2 (page 76): all zero -> score = 100
-  //   juryBase = (97 + 100) / 2 = 98.5
-  //   overall_bonus: bonus=2 * weight 1 = 2 (cap 5, add) -> +2
-  //   juryFinal = clamp(98.5 + 2, 0, 110) = 100.5
-  //   finalScore (single jury) = round2(100.5) = 100.5
   writes.push([
     eventPath("participants", "participant-ranking-done"),
     {
@@ -243,8 +228,6 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // participant-done: CAT_M, isDone true, perfect score from jury-one (no
-  // adjustment doc -> defaults to zero bonus) -> finalScore = 100.00.
   writes.push([
     eventPath("participants", "participant-done"),
     {
@@ -315,7 +298,6 @@ async function buildFixtureWrites(
     },
   ]);
 
-  // The juror of juryEvaluation.spec.ts: active and not finished.
   writes.push([
     eventPath("jury", "jury-three"),
     {
@@ -330,10 +312,6 @@ async function buildFixtureWrites(
   return writes;
 }
 
-/**
- * Empties one emulator project and writes the fixtures; returns the number of
- * documents. The browser tests call this before every test.
- */
 export async function seedEmulator(
   firestore: Firestore,
   emulatorHost: string,
@@ -375,7 +353,6 @@ async function main(): Promise<void> {
   const count = await seedEmulator(firestore, emulatorHost, projectId);
   console.log(`Seeded "${projectId}": event "${EVENT_ID}" (and "unconfigured-event"), ${count} documents.`);
 
-  // Otherwise the open connection keeps the process alive for another minute.
   await terminate(firestore);
 }
 

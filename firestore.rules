@@ -90,17 +90,14 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if eventShapeOk(eventId)
-        // Freezing cannot be undone, so an event may not start that way.
         && inc().get('configLocked', false) == false;
 
       allow update: if eventShapeOk(eventId)
-        // Freezing is allowed, unfreezing is not.
         && (resource.data.get('configLocked', false) == false
             || inc().get('configLocked', false) == true)
         && (resource.data.get('configLocked', false) == false
             || inc().get('evaluation', null) == resource.data.get('evaluation', null));
 
-      // Its subcollections would stay behind.
       allow delete: if false;
     }
 
@@ -125,14 +122,11 @@ service cloud.firestore {
 
     match /events/{eventId}/app_config/evaluation {
       allow read: if true;
-      // The config editor in the app publishes this document. Freezing the event
-      // is what protects a live competition.
       allow create, update: if evaluationConfigShapeOk() && !lockedNow(eventId);
       allow delete: if false;
     }
 
     match /events/{eventId}/app_config/evaluation_draft {
-      // Not validated: a draft is unfinished work that nothing scores by.
       allow read, write: if !lockedNow(eventId);
     }
 
@@ -153,7 +147,6 @@ service cloud.firestore {
     }
 
     match /events/{eventId}/app_config/legacy_results {
-      // Archived results, written by the migration with the Admin SDK.
       allow read: if true;
       allow write: if false;
     }
@@ -201,8 +194,6 @@ service cloud.firestore {
       allow delete: if true;
     }
 
-    // Apart from the participants, so that lists and live updates do not download
-    // the photos. Older events still have them on the participant.
     match /events/{eventId}/participantPhotos/{participantId} {
       allow read: if true;
       allow create, update: if isNonEmptyString(inc().photo)
@@ -238,7 +229,6 @@ service cloud.firestore {
         && inc().algorithmVersion == d.mode;
     }
 
-    // Migrated documents have another `source`; the Admin SDK writes those.
     function evaluationCommonOk(eventId) {
       return inc().schemaVersion == 2
         && isNonEmptyString(inc().participantId)
@@ -266,7 +256,6 @@ service cloud.firestore {
              'algorithmVersion', 'assignmentHash', 'values', 'source',
              'createdAt', 'updatedAt'
            ]);
-      // Drawing other pages and deleting a participant both delete scores.
       allow delete: if true;
     }
 
@@ -281,7 +270,6 @@ service cloud.firestore {
       allow delete: if true;
     }
 
-    // The scoring before evaluationScores; nothing in the app uses it any more.
     match /events/{eventId}/scores/{doc=**} {
       allow read, write: if false;
     }
@@ -290,7 +278,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // The page images are static files now, in public/quran/mushaf-v1/.
     match /quran/{doc=**} {
       allow read, write: if false;
     }

@@ -169,7 +169,6 @@ function toast({ ...props }: Toast) {
     }
 }
 
-/** False once a toast was dismissed, timed out, or was pushed out by another. */
 function isToastOpen(toastId: string): boolean {
     return memoryState.toasts.some((t) => t.id === toastId && t.open)
 }

@@ -18,12 +18,6 @@ import {
 } from "@/services/evaluationScores";
 import { updateJuryProgress } from "@/services/jury";
 
-/**
- * What the form shows is derived: the juror's own edit, else the stored mark,
- * else the config's default. The state belongs to one evaluation, see the key
- * in JuryScoringPanel.
- */
-
 interface Participant {
   id: string;
   category: string;
@@ -35,8 +29,6 @@ interface UseJuryScoresProps {
   juryId: string | null;
 }
 
-/** One write. `questionNumber` is null for the participant-level adjustments,
- * which are not tied to one question. */
 type Mark =
   | { questionNumber: number; values: QuestionValueMap }
   | { questionNumber: null; values: AdjustmentValueMap };
@@ -95,8 +87,6 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
       !!participant &&
       !!evaluationConfig &&
       assignedQuestions.length > 0,
-    // Read again every time an evaluation is opened: the marks may have been
-    // changed from another device since.
     gcTime: 0,
   });
 
@@ -133,7 +123,6 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
     });
   }, [loadError, t]);
 
-  // The toast and the banner in the form must always agree.
   useEffect(() => {
     if (saveError === null) dismissNotification(NOTIFY_KEYS.juryScoreSave);
   }, [saveError]);
@@ -180,8 +169,6 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
       if (unsavedRef.current.get(mark.questionNumber)?.mark === mark) {
         unsavedRef.current.delete(mark.questionNumber);
       }
-      // Only the failure of this mark is resolved; another one may still be
-      // unsaved.
       setSaveError((current) =>
         current?.questionNumber === mark.questionNumber ? null : current
       );
@@ -217,7 +204,6 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
     unsavedRef.current.set(mark.questionNumber, { mark, timer });
   };
 
-  /** Saves what is still waiting for its debounce, or failed before. */
   const saveOutstanding = useEffectEvent(() => {
     unsavedRef.current.forEach(({ mark, timer }) => {
       clearTimeout(timer);
@@ -225,7 +211,6 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
     });
   });
 
-  // What failed while the connection was gone goes through now that it is back.
   useEffect(() => {
     if (isConnected) saveOutstanding();
   }, [isConnected]);
@@ -269,12 +254,6 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
     scheduleSave({ questionNumber: null, values });
   };
 
-  /**
-   * Persists everything outstanding, plus the given question and the
-   * adjustments even when untouched: concluding on an all-default question
-   * records that as its score. Rejects if any write fails; otherwise resolves
-   * to the question numbers it saved.
-   */
   const saveAllMarks = async (questionNumber: number): Promise<number[]> => {
     const marks = new Map<number | null, Mark>([
       [questionNumber, { questionNumber, values: getQuestionValues(questionNumber) }],
@@ -318,7 +297,6 @@ export const useClearMarksOnReassignment = ({ participant, juryId }: UseJuryScor
   const lastSeenRef = useRef<{ participantId: string; pages: string } | null>(null);
 
   useEffect(() => {
-    // Between two participants, or before any page is drawn: nothing to compare.
     if (!currentEvent || !juryId || !participantId || !pages) return;
 
     const lastSeen = lastSeenRef.current;
@@ -330,8 +308,6 @@ export const useClearMarksOnReassignment = ({ participant, juryId }: UseJuryScor
         await clearEvaluationScores(currentEvent, participantId, juryId);
         await updateJuryProgress(currentEvent, juryId, 1, false);
       } catch (error) {
-        // A failed clear leaves scores keyed to the OLD assignment behind, so
-        // the juror must know their re-scoring is starting from a dirty slate.
         console.error("Error clearing previous scores:", error);
         notifyError({
           key: NOTIFY_KEYS.juryScoreSave,

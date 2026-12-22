@@ -249,7 +249,6 @@ export function parseCliArgs(
 }
 
 export function cleanText(value: unknown): string {
-  // Callers pass CSV cells and strings; an object would be a caller bug.
   // oxlint-disable-next-line typescript/no-base-to-string
   return String(value ?? "").trim().replace(/\s+/g, " ");
 }
@@ -678,7 +677,6 @@ export function estimateAtomicCommitBytes(
   );
 }
 
-/** A photo is a document of its own, see applyImportPlan. */
 function participantWriteCount(participant: PlannedParticipant): number {
   return participant.data.photo ? 2 : 1;
 }
@@ -944,12 +942,6 @@ function existingCollisionIssues(
     }));
 }
 
-/**
- * Writes every participant in one atomic batch. Photos go to
- * `participantPhotos/{participantId}`, like the app does: Firestore always sends
- * whole documents, so a photo inside the participant would travel along with
- * every list and every live update.
- */
 export async function applyImportPlan(
   db: Firestore,
   eventId: string,
@@ -1115,8 +1107,6 @@ async function loadVerifiedConfig(
       return snapshot.exists ? snapshot.data() : undefined;
     },
     getConfigDocument: async (configPath) => {
-      // Only an absent document is a missing config; a failed read is reported
-      // as what it is.
       const snapshot = await db.doc(configPath).get();
       return snapshot.exists ? snapshot.data() : undefined;
     },

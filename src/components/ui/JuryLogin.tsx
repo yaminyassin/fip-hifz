@@ -22,7 +22,6 @@ export const JuryLogin = ({ onLoginSuccess }: JuryLoginProps) => {
   const { currentEvent } = useEvent();
   const { data: juryMembers = [], isLoading } = useJuryMembers();
   const [searchQuery, setSearchQuery] = useState("");
-  // Chosen from the list, waiting to be confirmed.
   const [selectedJury, setSelectedJury] = useState<Jury | null>(null);
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
@@ -33,7 +32,6 @@ export const JuryLogin = ({ onLoginSuccess }: JuryLoginProps) => {
   const login = useMutation({
     mutationFn: async ({ eventId, juryId }: { eventId: string; juryId: string }) => {
       const jury = await authenticateJury(eventId, juryId);
-      // Stored before anyone is told, so a reload right after keeps the session.
       if (jury) setAuthenticatedJury(eventId, jury.id);
       return jury;
     },

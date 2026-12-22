@@ -252,10 +252,6 @@ function groupByLogicalKey<T>(
   return groups;
 }
 
-/**
- * The one place where a participant is scored, for the live and the one-off
- * computation alike.
- */
 function scoreDecodedParticipant(
   participant: Participant,
   scoreDocs: readonly RawEvaluationScoreDoc[],
@@ -639,10 +635,6 @@ function assignmentCacheKey(participant: Participant): string {
   return `${participant.id}\0${participant.category}\0${participant.assignedQuestions.join(",")}`;
 }
 
-/**
- * Keeps marks and results per participant, so that a changed document only
- * rescores the participant it belongs to.
- */
 export class IncrementalScoringStore {
   readonly eventId: string;
   private participantsReady = false;
@@ -735,7 +727,6 @@ export class IncrementalScoringStore {
       return;
     }
 
-    // Nothing that affects the score has changed.
     const existingScored = this.scoredById.get(next.id);
     if (existingScored) {
       this.scoredById.set(next.id, {
@@ -808,7 +799,6 @@ export class IncrementalScoringStore {
     this.version++;
   }
 
-  /** Also stops a computation that is still running. */
   dispose(): void {
     this.version++;
     this.lastOutput = null;
@@ -818,11 +808,6 @@ export class IncrementalScoringStore {
     return this.lastOutput;
   }
 
-  /**
-   * The participants, the unchanged ones as the same objects. Null when one of
-   * the collections or the config is not there yet, or when a newer computation
-   * has taken over.
-   */
   async compute(): Promise<ParticipantWithScores[] | null> {
     const config = this.config;
     if (!this.isReady() || !config) return null;

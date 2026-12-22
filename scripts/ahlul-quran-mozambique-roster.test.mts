@@ -41,8 +41,6 @@ function rosterContract(
       const rosterNames = new Set(ROSTER.map((entry) => entry.name));
       for (const entry of DEFERRED) {
         expect(rosterNames.has(entry.name), entry.name).toBe(false);
-        // A row is deferred precisely because its leaf category is undecided,
-        // so it must offer more than one candidate.
         expect(entry.candidates.length, entry.name).toBeGreaterThan(1);
       }
     });
@@ -93,8 +91,6 @@ describe.skipIf(!hasRealRoster)("real Mozambique sheet", () => {
     const rows = [...ROSTER.map((e) => e.row), ...DEFERRED.map((e) => e.row)].sort(
       (a, b) => a - b
     );
-    // SEMIFINALISTAS.docx numbers its semi-finalists 1..36 (rows 37-40 of the
-    // table are blank placeholders).
     expect(rows).toEqual(Array.from({ length: 36 }, (_, i) => i + 1));
     expect(ROSTER).toHaveLength(30);
     expect(DEFERRED).toHaveLength(6);
@@ -107,7 +103,6 @@ describe.skipIf(!hasRealRoster)("real Mozambique sheet", () => {
       return acc;
     }, {});
     expect(counts).toEqual({ A2: 5, B1: 2, B2: 4, C1: 1, C2: 4, D: 14 });
-    // Nobody on the sheet is in A1 (Juz Amma).
     expect(counts.A1).toBeUndefined();
   });
 });

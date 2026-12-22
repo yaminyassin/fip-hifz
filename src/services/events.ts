@@ -16,15 +16,11 @@ export interface EventSummary {
   participantCount: number;
 }
 
-/** Counted by the server: the participants themselves (photos included) are not
- * downloaded just to be counted. */
 async function countParticipants(eventId: string): Promise<number> {
   const participants = collection(firestore, getEventCollectionPath(eventId, "participants"));
   return (await getCountFromServer(participants)).data().count;
 }
 
-/** Events were once only a `participants` subcollection. Gives such an event the
- * document it needs to show up in a listing. */
 async function ensureEventDocument(eventId: string): Promise<void> {
   const eventRef = doc(firestore, "events", eventId);
   if ((await getDoc(eventRef)).exists()) return;

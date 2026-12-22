@@ -34,7 +34,6 @@ export const ParticipantsTable = ({
 }: ParticipantsTableProps) => {
   const { t } = useTranslation();
   const [detailsId, setDetailsId] = useState<string | null>(null);
-  // Looked up on every render, so open details follow the live scores.
   const detailsParticipant = participants.find(({ id }) => id === detailsId);
 
   useEffect(() => scheduleIdlePreload([scoreDetailsChunk]), []);
@@ -44,8 +43,6 @@ export const ParticipantsTable = ({
   const renderParticipantRow = (participant: ParticipantWithScores) => {
     const juryCount = participant.juryIds.length;
     const expectedJuryCount = countExpectedJuries(participant, activeJuryIds);
-    // A jury that did not score every question does not count towards the
-    // average. Showing how many did makes that visible.
     const juryCountIsShort = expectedJuryCount > 0 && juryCount < expectedJuryCount;
 
     return (

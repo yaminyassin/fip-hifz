@@ -213,7 +213,6 @@ describe("evaluation writes", () => {
   });
 
   it("derives collision-free, bounded document ids from the full logical key", async () => {
-    // Raw concatenation would map ("a_b","c",1) and ("a","b_c",1) to "a_b_c_1".
     const first = await evaluationScoreDocId("a_b", "c", 1);
     const second = await evaluationScoreDocId("a", "b_c", 1);
     expect(first).not.toBe(second);

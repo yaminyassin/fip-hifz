@@ -41,7 +41,6 @@ interface PublishRequest {
   published: EventEvaluationConfigV2;
   candidate: EventEvaluationConfigV2;
   participants: Participant[];
-  /** The operator accepted that recorded scores become invalid. */
   acceptRescore: boolean;
 }
 
@@ -49,8 +48,6 @@ type PublishOutcome =
   | Exclude<EditGuardVerdict, { kind: "allow" }>
   | { kind: "published"; config: EventEvaluationConfigV2 };
 
-/** Publishes a draft, unless the edit guard objects: then nothing is written and
- * its verdict comes back instead. */
 async function publishDraft({
   eventId,
   draft,
@@ -123,7 +120,6 @@ export function ConfigEditor() {
     reset(draftFromConfig(config));
   };
 
-  // Follow what is published, unless that would throw away edits.
   const [seenConfig, setSeenConfig] = useState(evaluationConfig);
   if (evaluationConfig !== seenConfig) {
     setSeenConfig(evaluationConfig);
@@ -165,7 +161,6 @@ export function ConfigEditor() {
       });
     },
   });
-  // Why the last attempt was not published, if the guard objected.
   const guard = publish.data;
 
   const freeze = useMutation({
@@ -253,7 +248,6 @@ export function ConfigEditor() {
           <Button
             size="sm"
             data-testid="config-save"
-            // The guard needs to know which categories are in use.
             disabled={!editor.canPublish || !isDirty || !participants || publish.isPending}
             onClick={() => handlePublish(false)}
           >

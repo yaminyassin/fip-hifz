@@ -8,10 +8,6 @@ import { liveQueries } from "./liveQueries";
 import { useFirestoreListener } from "./useFirestoreListener";
 import { useLiveQuery, useReportListenerError } from "./useLiveQuery";
 
-/**
- * The jury and audience screens all depend on this one listener. Its error goes
- * to `useListenerError`, which they show in their own layout.
- */
 export const useActiveParticipant = () => {
   const queryClient = useQueryClient();
   const reportListenerError = useReportListenerError();

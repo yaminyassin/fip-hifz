@@ -58,7 +58,6 @@ export const ParticipantScoreVisualizations = ({
     .sort(compareByScoreDescending);
   const topParticipants = rankedParticipants.slice(0, 5);
 
-  // Averaged over every question of every jury of every ranked participant.
   const sectionImpacts = evaluationConfig
     ? averageSectionImpacts(evaluationConfig, rankedParticipants)
     : {};

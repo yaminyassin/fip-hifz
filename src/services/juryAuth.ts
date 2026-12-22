@@ -4,8 +4,6 @@ import { Jury } from "@/models/models";
 import { updateJuryActiveStatus } from "./jury";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
 
-/** Starts a jury session. Null when that jury member no longer exists; rejects
- * when it could not be found out. */
 export const authenticateJury = async (eventId: string, juryId: string): Promise<Jury | null> => {
   const juryRef = doc(collection(firestore, getEventCollectionPath(eventId, "jury")), juryId);
   const juryDoc = await getDoc(juryRef);
@@ -21,7 +19,6 @@ export const authenticateJury = async (eventId: string, juryId: string): Promise
 const authenticatedJuryStorageKey = (eventId: string): string =>
   `authenticatedJuryId:${eventId}`;
 
-// Per event, because two events can have a juror with the same id.
 export const setAuthenticatedJury = (eventId: string, juryId: string): void => {
   sessionStorage.setItem(authenticatedJuryStorageKey(eventId), juryId);
 };
@@ -34,7 +31,6 @@ export const clearAuthenticatedJury = (eventId: string): void => {
   sessionStorage.removeItem(authenticatedJuryStorageKey(eventId));
 };
 
-/** The login stays, so a reload continues the session. */
 export const deactivateJurySession = async (
   eventId: string,
   juryId: string

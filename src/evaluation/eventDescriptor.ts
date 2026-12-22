@@ -21,9 +21,7 @@ import {
  */
 
 export interface EvaluationConfigReaders {
-  /** `undefined` when the event does not exist. */
   getEventDocument: () => Promise<unknown>;
-  /** `undefined` when the config is missing or cannot be read. */
   getConfigDocument: (configPath: string) => Promise<unknown>;
 }
 

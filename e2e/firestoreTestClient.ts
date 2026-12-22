@@ -2,10 +2,6 @@ import { initializeApp, getApps, getApp } from "firebase/app";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import { EMULATOR_HOST, PROJECT_ID } from "./worker";
 
-/**
- * A client on the emulator, for tests that change data the way another device
- * would.
- */
 export function getEmulatorFirestore() {
   const app = getApps().length
     ? getApp()

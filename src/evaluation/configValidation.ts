@@ -43,11 +43,6 @@ function rejectUnknownKeys(
   }
 }
 
-/**
- * Which fields each action may have, so that a stray one cannot end up in the
- * scoring fingerprint. An unknown kind allows all of them: one clear error
- * about the kind is enough.
- */
 function actionKeysForKind(kind: unknown): readonly string[] {
   switch (kind) {
     case "voidQuestion":
@@ -240,7 +235,6 @@ function validateConfigShape(
   if (!isPlainRecord(questionTypes)) {
     push("questionTypes is required and must be an object");
   } else {
-    // The jury form would be empty and everyone would get the full base score.
     if (Object.keys(questionTypes).length === 0) {
       push("questionTypes must define at least one question type");
     }
@@ -367,10 +361,6 @@ function validateConfigShape(
   return true;
 }
 
-/**
- * Checks a config against docs/migrations/phase-1-evaluation-model.md, section
- * 2. It takes `unknown` because nothing guarantees what Firestore holds.
- */
 export function validateEvaluationConfig(
   input: unknown
 ): ConfigValidationResult {
@@ -444,7 +434,6 @@ export function validateEvaluationConfig(
   const allOrders: { list: string; label: string; order: unknown }[] = [];
   const knownSectionIds = new Set<string>();
   const knownAdjustmentIds = new Set<string>();
-  // sectionId/inputId -> input definition, for condition/action validation.
   const inputsBySection = new Map<
     string,
     Map<string, EvaluationInputDefinition>
@@ -645,7 +634,6 @@ export function validateEvaluationConfig(
     }
   }
 
-  // The scoring engine relies on the list being there, even if it is empty.
   const overrideRules = config.overrideRules;
   if (!Array.isArray(overrideRules)) {
     push("overrideRules is required and must be an array");

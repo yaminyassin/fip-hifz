@@ -14,7 +14,6 @@ import { getEmulatorFirestore } from "./firestoreTestClient";
 const EVENT_ID = "demo-2026";
 const JURY_ID = "jury-three";
 
-// Firestore waits longer and longer between attempts to reconnect.
 const RECONNECT = { timeout: 45_000 };
 
 const FIRESTORE = /127\.0\.0\.1:8080/;
@@ -126,11 +125,10 @@ test("leaving the page right after a score asks first, and saves it meanwhile", 
   await page.evaluate(() => void setTimeout(() => window.location.reload()));
   const dialog = await question;
   expect(dialog.type()).toBe("beforeunload");
-  await dialog.dismiss(); // Stay
+  await dialog.dismiss();
 
   await expect.poll(judgeCorrection).toBe(1);
 
-  // Nothing is left to lose, so nothing is asked.
   await page.reload();
   await expect(page.getByTestId("score-input-Judge Correction")).toContainText("1");
   await resetJury();

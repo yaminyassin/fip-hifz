@@ -23,9 +23,8 @@ describe("clamp / round2", () => {
 
   it("round2 reproduces ECMAScript Math.round tie direction", () => {
     expect(round2(96.25)).toBe(96.25);
-    // 2.005 * 100 is exactly 200.5 in binary64.
     expect(round2(2.005)).toBe(2.01);
-    expect(round2(-0.005)).toBe(-0); // Math.round(-0.5) === -0 in ECMAScript
+    expect(round2(-0.005)).toBe(-0);
   });
 });
 
@@ -39,7 +38,7 @@ describe("Trial 2: trial-weighted-2026 (decimal weights, clamp, void, additive s
     const r1 = scoreQuestion(config, q1);
     const r2 = scoreQuestion(config, q2);
     expect(r1.ok && r1.value.score).toBe(94);
-    expect(r1.ok && r1.value.sectionImpacts.accuracy).toBe(10); // clamp(11, 0, 10)
+    expect(r1.ok && r1.value.sectionImpacts.accuracy).toBe(10);
     expect(r1.ok && r1.value.sectionImpacts.delivery).toBe(4);
     expect(r2.ok && r2.value.score).toBe(94);
 
@@ -130,8 +129,6 @@ describe("Trial 2: trial-weighted-2026 (decimal weights, clamp, void, additive s
     const result = scoreQuestion(config, invalid);
     expect(result.ok).toBe(false);
 
-    // Even bypassing validation, the clamp invariant cannot let a negative
-    // stored value add points: rawImpact = -1 * 4 = -4, clamp(-4, 0, cap) = 0.
     expect(clamp(-1 * 4, 0, 10)).toBe(0);
   });
 
@@ -167,7 +164,6 @@ describe("F6: scoreJury on an empty assignment/scores", () => {
   const config = buildTrialWeightedConfig();
 
   it("assignedQuestions: [] returns an incomplete-evaluation error, never NaN", () => {
-    // Without questions the average would be 0 / 0.
     const result = scoreJury(config, [], new Map(), { bonus: { amount: 0 } });
     expect(result).toEqual({
       ok: false,
@@ -187,7 +183,6 @@ describe("Engine boundary hardening: duplicate assignments and non-finite aggreg
   const q2: QuestionValueMap = { accuracy: { x: 10, y: 0 }, delivery: { z: 0 } };
 
   it("duplicate assigned question numbers fail closed instead of double-scoring one question", () => {
-    // The map has two entries, so a check of the count alone would pass.
     const result = scoreJury(
       config,
       [1, 1],
@@ -238,7 +233,7 @@ describe("Trial 3: trial-shapes-2026 (three subtractive weights, additive sectio
     const result = scoreQuestion(config, values);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.sectionImpacts.precision).toBe(6); // clamp(8, 0, 6)
+      expect(result.value.sectionImpacts.precision).toBe(6);
       expect(result.value.sectionImpacts.flow).toBe(1.5);
       expect(result.value.score).toBe(95.5);
     }
@@ -272,7 +267,7 @@ describe("Override action fixtures (design section 5, 'Override action fixtures'
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.sectionImpacts.sec).toBe(2);
-      expect(result.value.score).toBe(98); // 100 - 2
+      expect(result.value.score).toBe(98);
       expect(result.value.terminalRuleId).toBeNull();
     }
   });

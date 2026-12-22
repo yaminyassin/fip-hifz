@@ -5,7 +5,6 @@ import {
   type EventEvaluationConfigV2,
 } from "./types";
 
-/** The same text for the same value, whatever the order of its keys. */
 export function canonicalStringify(value: unknown): string {
   return JSON.stringify(canonicalize(value));
 }
@@ -27,7 +26,6 @@ function canonicalize(value: unknown): unknown {
   return value;
 }
 
-/** Everything but `contentHash` and `provisionedAt`. */
 export function extractCanonicalHashInput(
   config: Pick<
     EventEvaluationConfigV2,
@@ -49,7 +47,6 @@ export async function sha256Hex(input: string): Promise<string> {
     .join("");
 }
 
-/** See docs/migrations/phase-1-evaluation-model.md, section 2. */
 export async function computeConfigContentHash(
   config: Pick<
     EventEvaluationConfigV2,

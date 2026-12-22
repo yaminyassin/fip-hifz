@@ -40,7 +40,6 @@ import {
 import { PARTICIPANT_PHOTOS_COLLECTION } from "../src/lib/photo";
 
 const MAX_BATCH_OPS = 400;
-/** Conservative payload ceiling per batch (Firestore hard limit is 10 MiB). */
 const MAX_BATCH_BYTES = 4 * 1024 * 1024;
 const PER_WRITE_OVERHEAD_BYTES = 512;
 

@@ -17,7 +17,6 @@ import {
   questionWouldVoid,
 } from "../configHelpers";
 
-/** From the page draw to the final score, with nothing but the config. */
 describe("example config: full config-driven scoring pipeline", () => {
   const provisionedAt = Timestamp.fromDate(new Date("2026-01-01"));
 
@@ -43,7 +42,7 @@ describe("example config: full config-driven scoring pipeline", () => {
 
   it("random page generation excludes previously-used pages until the range is exhausted", async () => {
     const config = await buildExampleEvaluationConfig(provisionedAt);
-    const slot = config.categories.CAT_M.questionSlots[0]; // [582, 588], 7 pages
+    const slot = config.categories.CAT_M.questionSlots[0];
     const allPages = Array.from(
       { length: slot.pageRange.endPage - slot.pageRange.startPage + 1 },
       (_, i) => slot.pageRange.startPage + i
@@ -81,15 +80,14 @@ describe("example config: full config-driven scoring pipeline", () => {
   it("scores a question via weights, a section cap, and the additive presentation section", async () => {
     const config = await buildExampleEvaluationConfig(provisionedAt);
     const values: QuestionValueMap = {
-      hifdh: { judge_correction: 1, self_correction: 1, stuck: 0 }, // 1*3 + 1*2 = 5
-      tajweed: { major: 1, minor: 1 }, // 1*2 + 1*1 = 3
-      presentation: { fluency: 2 }, // 2*1 = 2 (add)
+      hifdh: { judge_correction: 1, self_correction: 1, stuck: 0 },
+      tajweed: { major: 1, minor: 1 },
+      presentation: { fluency: 2 },
     };
     const result = scoreQuestion(config, values);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.sectionImpacts).toEqual({ hifdh: 5, tajweed: 3, presentation: 2 });
-      // 100 - 5 - 3 + 2 = 94
       expect(result.value.score).toBe(94);
       expect(result.value.terminalRuleId).toBeNull();
     }
@@ -98,7 +96,7 @@ describe("example config: full config-driven scoring pipeline", () => {
   it("the section cap clamps an over-large deduction (hifdh cap 50)", async () => {
     const config = await buildExampleEvaluationConfig(provisionedAt);
     const values: QuestionValueMap = {
-      hifdh: { judge_correction: 2, self_correction: 10, stuck: 0 }, // 2 stays below void, but 2*3+10*2=26
+      hifdh: { judge_correction: 2, self_correction: 10, stuck: 0 },
       tajweed: { major: 0, minor: 0 },
       presentation: { fluency: 0 },
     };
@@ -115,7 +113,7 @@ describe("example config: full config-driven scoring pipeline", () => {
     const voidingValues: QuestionValueMap = {
       hifdh: { judge_correction: 3, self_correction: 0, stuck: 0 },
       tajweed: { major: 0, minor: 0 },
-      presentation: { fluency: 5 }, // even a max bonus doesn't survive a void
+      presentation: { fluency: 5 },
     };
     expect(questionWouldVoid(config, voidingValues)).toBe(true);
 
@@ -156,9 +154,7 @@ describe("example config: full config-driven scoring pipeline", () => {
     const result = scoreJury(config, [1, 2], questionValues, adjustmentValues);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      // Q1 = 100 - 5 + 2 = 97, Q2 = 100 -> base = 98.5
       expect(result.value.juryBase).toBe(98.5);
-      // overall_bonus: 2 * weight 1 = 2, add, cap 5 -> +2
       expect(result.value.signedAdjustmentTotal).toBe(2);
       expect(result.value.juryFinal).toBe(100.5);
     }
@@ -181,7 +177,6 @@ describe("example config: full config-driven scoring pipeline", () => {
     expect(juryOne.ok && juryTwo.ok).toBe(true);
     if (!juryOne.ok || !juryTwo.ok) return;
 
-    // Jury one: 100 + 5 = 105. Jury two: 100 + 0 = 100. Average = 102.5.
     expect(juryOne.value.juryFinal).toBe(105);
     expect(juryTwo.value.juryFinal).toBe(100);
 

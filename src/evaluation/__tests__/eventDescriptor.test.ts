@@ -33,7 +33,7 @@ describe("loadEvaluationConfig: fail-closed cases (greenfield — no fallback of
 
   it("fails closed on a missing evaluation descriptor", async () => {
     const readers: EvaluationConfigReaders = {
-      getEventDocument: async () => ({ name: "Some Event" }), // no `evaluation` field
+      getEventDocument: async () => ({ name: "Some Event" }),
       getConfigDocument: async () => undefined,
     };
     const result = await loadEvaluationConfig("unconfigured-event", readers);
@@ -140,7 +140,7 @@ describe("loadEvaluationConfig: fail-closed cases (greenfield — no fallback of
     };
     const readers: EvaluationConfigReaders = {
       getEventDocument: async () => eventDoc,
-      getConfigDocument: async () => undefined, // missing/unreadable
+      getConfigDocument: async () => undefined,
     };
     const result = await loadEvaluationConfig("trial-weighted-2026", readers);
     expect(result.status).toBe("failClosed");
@@ -164,7 +164,7 @@ describe("loadEvaluationConfig: fail-closed cases (greenfield — no fallback of
     };
     const readers: EvaluationConfigReaders = {
       getEventDocument: async () => eventDoc,
-      getConfigDocument: async () => ({ schemaVersion: 2 }), // present but invalid
+      getConfigDocument: async () => ({ schemaVersion: 2 }),
     };
     const result = await loadEvaluationConfig("some-event", readers);
     expect(result.status).toBe("failClosed");
@@ -204,7 +204,7 @@ describe("loadEvaluationConfig: fail-closed cases (greenfield — no fallback of
     const eventDoc = {
       evaluation: {
         schemaVersion: 2,
-        mode: "jury-first-v2", // descriptor says V2...
+        mode: "jury-first-v2",
         configVersion: config.configVersion,
         configPath: "events/trial-weighted-2026/app_config/evaluation",
         contentHash,
@@ -215,7 +215,6 @@ describe("loadEvaluationConfig: fail-closed cases (greenfield — no fallback of
     };
     const readers: EvaluationConfigReaders = {
       getEventDocument: async () => eventDoc,
-      // ...but the stamped config's algorithmVersion says Lisbon legacy.
       getConfigDocument: async () => stampedConfig,
     };
     const result = await loadEvaluationConfig("trial-weighted-2026", readers);

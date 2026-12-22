@@ -108,8 +108,6 @@ describe("union fields stay honest across operation changes", () => {
     >;
     expect(qt.operation).toBe("add");
     expect(qt.perSectionAdditionCap).toBe(7);
-    // The validator rejects unknown keys, so the old cap must be GONE, not
-    // merely ignored.
     expect("perSectionDeductionCap" in qt).toBe(false);
   });
 

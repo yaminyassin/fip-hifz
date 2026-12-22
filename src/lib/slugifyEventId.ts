@@ -1,6 +1,3 @@
-/**
- * A document id may not be empty or contain "/", and this one is also in URLs.
- */
 export function slugifyEventId(name: string): string {
   return name
     .toLowerCase()

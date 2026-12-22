@@ -19,16 +19,11 @@ import { editorReducer, type EditorAction } from "./editorReducer";
 
 const DEBOUNCE_MS = 250;
 
-/**
- * Firestore's limit for one document, which many categories and slots can
- * reach.
- */
 const FIRESTORE_DOC_LIMIT_BYTES = 1_048_576;
 
 export interface ConfigEditorState {
   draft: ConfigDraft;
   dispatch: (action: EditorAction) => void;
-  /** The stamped config, or null while deriving or if stamping failed. */
   stamped: EventEvaluationConfigV2 | null;
   errors: string[];
   isDeriving: boolean;
@@ -52,7 +47,6 @@ const INSECURE_CONTEXT_ERRORS = [
 
 async function derive(draft: ConfigDraft): Promise<Derivation> {
   try {
-    // Not part of the hashes; publishing sets the real time.
     const stamped = await stampDraft(draft, Timestamp.fromMillis(0));
     const validation = validateEvaluationConfig(stamped);
     return { stamped, errors: validation.ok ? [] : validation.errors };
@@ -71,8 +65,6 @@ export function useConfigEditor(
     () => initialDraft ?? emptyDraft(initialConfigVersion)
   );
   const [baseline, setBaseline] = useState(() => canonicalStringify(draft));
-  // The last finished derivation, with the draft it belongs to: the current
-  // one is still being derived whenever that is a different draft.
   const [derived, setDerived] = useState<(Derivation & { draft: ConfigDraft }) | null>(null);
 
   const secureContext = isSecureContextForHashing();

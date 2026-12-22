@@ -60,7 +60,6 @@ export const useJuryAuth = () => {
   const { currentEvent } = useEvent();
   const [authState, setAuthState] = useState(() => storedJuryState(currentEvent));
   if (authState.eventId !== currentEvent) {
-    // Another event has its own jury session.
     setAuthState(storedJuryState(currentEvent));
   }
 
@@ -94,7 +93,6 @@ export const useJuryAuth = () => {
           });
         },
         (error: unknown) => {
-          // Most likely no connection. Whoever was logged in still is.
           console.error("Error restoring the jury session:", error);
           if (!cancelled) retryTimer = setTimeout(restore, RESTORE_RETRY_MS);
         }
@@ -169,13 +167,11 @@ export const useJuryAuth = () => {
   const handleLogout = async () => {
     if (!currentEvent) return;
 
-    // The session ends here even if the server could not be told.
     await logoutJury(currentEvent).catch((error: unknown) => {
       console.error("Error during logout:", error);
     });
     setAuthState({ kind: "anonymous", eventId: currentEvent });
     await navigate({ to: "/" });
-    // Nothing of the event stays behind for the next person on this device.
     cleanupAllListeners(queryClient);
     clearScoringStores(queryClient);
     queryClient.clear();

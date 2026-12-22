@@ -8,10 +8,6 @@ import { dismissNotification, notifyError, NOTIFY_KEYS } from "@/lib/notify";
 import type { QuestionValueMap } from "@/evaluation/scoringEngine";
 import type { Jury, Participant } from "@/models/models";
 
-/**
- * Why Finish was refused. `incomplete`: a jury with an unscored question does
- * not count towards the participant's average.
- */
 export type JuryFinishError =
   | { kind: "incomplete"; missingQuestions: number[] }
   | { kind: "failed"; message: string };
@@ -43,26 +39,17 @@ interface UseJuryNavigationProps {
   participant: Participant | null;
   juryMember: Jury | null;
   juryId: string | null;
-  /** Scores already persisted for this (participant, jury), keyed by question. */
   storedScores: Record<number, QuestionValueMap>;
-  /**
-   * Why the stored marks could not be read. The form then shows zeros, so
-   * finishing must be refused.
-   */
   loadError: string | null;
-  /** Persists everything outstanding; resolves to the saved question numbers. */
   saveAllMarks: (questionNumber: number) => Promise<number[]>;
 }
 
-/** The 1-based question the organiser has on screen, or null. */
 function findActiveQuestionNumber(participant: Participant | null): number | null {
   if (!participant?.activeQuestion) return null;
   const index = participant.assignedQuestions?.indexOf(participant.activeQuestion) ?? -1;
   return index === -1 ? null : index + 1;
 }
 
-/** Like useJuryScores, this state belongs to one evaluation: JuryScoringPanel
- * remounts it for another participant, juror or set of pages. */
 export const useJuryNavigation = ({
   participant,
   juryMember,
@@ -79,8 +66,6 @@ export const useJuryNavigation = ({
   const [questionChangedExternally, setQuestionChangedExternally] = useState(false);
   const [finishError, setFinishError] = useState<JuryFinishError | null>(null);
 
-  // Follow the organiser when THEY move to another question; a juror who
-  // browses to a different tab on their own stays there.
   const [followedQuestion, setFollowedQuestion] = useState(activeQuestionNumber);
   if (activeQuestionNumber !== null && activeQuestionNumber !== followedQuestion) {
     setFollowedQuestion(activeQuestionNumber);
@@ -94,8 +79,6 @@ export const useJuryNavigation = ({
     return () => clearTimeout(timer);
   }, [questionChangedExternally, followedQuestion]);
 
-  // Keep the organiser's view of this jury in step with the question on screen.
-  // Only `currentQuestion` is written: the finished flag belongs to Finish.
   const reportProgress = useEffectEvent((currentQuestion: number) => {
     if (!currentEvent || !juryId || !juryMember) return;
     if (juryMember.hasFinishedEvaluating || juryMember.currentQuestion === currentQuestion) return;
@@ -120,7 +103,6 @@ export const useJuryNavigation = ({
     dismissNotification(NOTIFY_KEYS.juryFinish);
   };
 
-  // It is about this evaluation, and must not stay over the next one.
   useEffect(() => () => dismissNotification(NOTIFY_KEYS.juryFinish), []);
 
   const handleQuestionChange = (questionNumber: number) => {
@@ -171,7 +153,6 @@ export const useJuryNavigation = ({
       return;
     }
 
-    // The ones saved above are not in `storedScores` yet.
     const missingQuestions = findUnscoredQuestions(
       category.questionCount,
       storedScores,

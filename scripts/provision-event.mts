@@ -49,15 +49,10 @@ function parseArgs(argv: readonly string[]): CliArgs {
   };
 }
 
-/**
- * The config builder uses the client SDK's Timestamp, firebase-admin has its
- * own.
- */
 function toAdminTimestamp(ts: Timestamp): AdminTimestamp {
   return AdminTimestamp.fromMillis(ts.toMillis());
 }
 
-/** A predictable "drawn" page for the seeded participants. */
 function midpointPage(startPage: number, endPage: number): number {
   return Math.floor((startPage + endPage) / 2);
 }

@@ -26,7 +26,6 @@ export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
   const eventSelectId = useId();
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  // A full page load, so that nothing of the previous event stays in memory.
   const openEventLogin = (eventId: string) =>
     void navigate({ to: '/login', search: { event: eventId }, reloadDocument: true });
 
@@ -43,7 +42,6 @@ export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
   } = useQuery({
     queryKey: ['events'],
     queryFn: listEvents,
-    // Not a live listener, so look again whenever the selector is opened.
     refetchOnMount: 'always',
   });
 

@@ -4,10 +4,6 @@ import { getEmulatorFirestore } from "./firestoreTestClient";
 import { loadEvaluationConfig } from "../src/evaluation/eventDescriptor";
 import type { EvaluationConfigReaders } from "../src/evaluation/eventDescriptor";
 
-/**
- * Runs the real `loadEvaluationConfig` against the emulator, without a browser.
- * What the page shows is in evaluationConfigGate.spec.ts.
- */
 function readersFor(eventId: string): EvaluationConfigReaders {
   const firestore = getEmulatorFirestore();
   return {

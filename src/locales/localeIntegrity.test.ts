@@ -5,11 +5,6 @@ import { describe, expect, it } from "vite-plus/test";
 import translationEN from "./en/translation.json";
 import translationPT from "./pt/translation.json";
 
-/**
- * A duplicate key is silent, because JSON.parse keeps the last one. It once put
- * the wrong words on a button.
- */
-
 const LOCALE_FILES = [
   "en/translation.json",
   "pt/translation.json",
@@ -22,7 +17,6 @@ function findDuplicateKeys(json: string): string[] {
   const pathStack: string[] = [];
   const seenStack: Array<Set<string>> = [];
 
-  // JSON parsers drop duplicates, so this scans the text itself.
   let index = 0;
   let pendingKey: string | null = null;
 
@@ -42,7 +36,6 @@ function findDuplicateKeys(json: string): string[] {
         raw += json[end];
         end++;
       }
-      // A string is a KEY only if the next non-whitespace character is a colon.
       let lookahead = end + 1;
       while (lookahead < json.length && /\s/.test(json[lookahead])) lookahead++;
       if (json[lookahead] === ":") pendingKey = raw;
@@ -92,7 +85,6 @@ function leafKeys(node: object, prefix = ""): string[] {
 }
 
 describe("every text on screen is translated", () => {
-  // Only literal keys can be found this way, not t(`steps.${step}`).
   const source = path.resolve(__dirname, "..");
   const usedKeys = new Set(
     globSync("**/*.{ts,tsx}", { cwd: source, exclude: ["**/*.test.*"] }).flatMap((file) =>
@@ -129,12 +121,10 @@ describe("translation files are structurally sound", () => {
   }
 
   it("the duplicate detector actually detects duplicates", () => {
-    // Without this, a broken detector would report every file as clean.
     expect(
       findDuplicateKeys('{"a": {"x": 1, "y": 2, "x": 3}, "b": {"x": 1}}')
     ).toEqual(["a.x"]);
     expect(findDuplicateKeys('{"a": 1, "b": 2}')).toEqual([]);
-    // A repeated key in a SIBLING object is not a duplicate.
     expect(findDuplicateKeys('{"a": {"x": 1}, "b": {"x": 1}}')).toEqual([]);
   });
 

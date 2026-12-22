@@ -4,7 +4,6 @@ import { seedAuthenticatedSession } from "./auth";
 import { getEmulatorFirestore } from "./firestoreTestClient";
 
 const EVENT_ID = "demo-2026";
-/** A 1x1 GIF, in the bare base64 form that older versions stored inline. */
 const OLD_PHOTO = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const NEW_PHOTO_FILE = "src/assets/categories/A1.png";
 
@@ -63,7 +62,6 @@ test.describe("participant photos", () => {
       ).toBeVisible();
     });
 
-    // Stored as a JPEG in a document of its own: lists do not download it.
     const stored = (await getDoc(bilalPhoto())).data()?.photo as string;
     expect(stored).toMatch(/^\/9j\//);
     expect((await getDoc(bilal())).data()).toMatchObject({ hasPhoto: true });

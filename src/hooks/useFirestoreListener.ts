@@ -3,10 +3,6 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { DocumentReference, FirestoreError, Query } from "firebase/firestore";
 import { listen, type Snapshot } from "@/lib/listen";
 
-/**
- * An unused listener stays open this long, so that switching pages does not
- * open it again.
- */
 const DEFAULT_LINGER_MS = 10 * 60_000;
 
 interface Subscriber {
@@ -26,7 +22,6 @@ interface SharedListener {
 
 type ListenerRegistry = Map<string, SharedListener>;
 
-// Per QueryClient, so that tests do not share listeners.
 const registries = new WeakMap<QueryClient, ListenerRegistry>();
 let latestRegistry: ListenerRegistry | null = null;
 
@@ -159,7 +154,6 @@ function subscribe(
         closeListener(registry, listener);
       }
     }, lingerMs);
-    // Do not keep Node/test processes alive waiting on a linger window.
     if (typeof timer === "object" && "unref" in timer && typeof timer.unref === "function") {
       timer.unref();
     }
@@ -168,33 +162,16 @@ function subscribe(
 }
 
 interface UseFirestoreListenerOptions<T extends Snapshot> {
-  /**
-   * Identifies what is listened to; hooks that pass the same key share one
-   * listener, and a new key means a new listener. Null listens to nothing.
-   */
   key: string | null;
-  /** Event this listener belongs to, so switching events evicts old lingering ones. */
   eventId?: string | null;
-  /** How long to keep the listener alive after the last consumer unmounts. */
   lingerMs?: number;
-  /** Builds the target. Called once per listener, so it needs no memoizing. */
   target: () => Query | DocumentReference;
   onData: (snapshot: T, isFirst: boolean) => void;
   onError: (error: FirestoreError) => void;
-  /**
-   * Called when the underlying shared listener actually closes (linger expiry,
-   * terminal error, event eviction, or explicit cleanup). Receives the eventId
-   * that listener was opened for.
-   */
   onClose?: (closedEventId: string | null) => void;
-  /** Deduplication key for `onClose` on a shared listener. */
   onCloseId?: string;
 }
 
-/**
- * Listens while the component is mounted. Components with the same key share
- * one listener.
- */
 export function useFirestoreListener<T extends Snapshot>({
   key,
   eventId = null,
@@ -250,7 +227,6 @@ export function cleanupEventListeners(queryClient: QueryClient, eventId: string)
   });
 }
 
-/** How many components use each active listener (for the performance monitor). */
 export function getListenerStats(): Record<string, number> {
   if (!latestRegistry) return {};
   const entries: Array<[string, number]> = [];

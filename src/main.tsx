@@ -11,7 +11,6 @@ import { routeTree } from "./routeTree.gen";
 const router = createRouter({
   routeTree,
   defaultPreload: "intent",
-  // How fresh data is, is up to TanStack Query and the Firestore listeners.
   defaultPreloadStaleTime: 0,
   defaultErrorComponent: ErrorPage,
 });
@@ -25,7 +24,6 @@ declare module "@tanstack/react-router" {
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Firestore listeners keep the cache up to date, so it is never stale.
       staleTime: Infinity,
       gcTime: 24 * 60 * 60 * 1000,
       retry: 1,

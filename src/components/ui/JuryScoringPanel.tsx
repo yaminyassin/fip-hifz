@@ -20,8 +20,6 @@ interface JuryScoringPanelProps {
  */
 export function JuryScoringPanel({ participant, juryMember, juryId }: JuryScoringPanelProps) {
   const { evaluationConfig } = useEvent();
-  // What a mark has to match to count. Not the whole config: a corrected label
-  // does not make a mark invalid.
   const rules =
     evaluationConfig && `${evaluationConfig.configVersion}/${evaluationConfig.scoringFingerprint}`;
   useClearMarksOnReassignment({ participant, juryId });
@@ -47,8 +45,6 @@ export function JuryScoringPanel({ participant, juryMember, juryId }: JuryScorin
   );
 }
 
-/** Marks given under other rules do not count, so they are gone from the form.
- * The juror has to know why. */
 function useNotifyOfNewRules(rules: string | null) {
   const { t } = useTranslation();
   const knownRulesRef = useRef(rules);

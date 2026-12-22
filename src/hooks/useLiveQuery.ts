@@ -2,8 +2,6 @@ import { useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-
 import { useEvent } from "@/contexts/EventContext";
 import { liveQueries, type ListenerErrors } from "./liveQueries";
 
-/** Reads a `liveQueries` entry. `isLoading` tells "not known yet" apart from
- * "there is none". */
 export function useLiveQuery<T>(options: UseQueryOptions<T>) {
   const { currentEvent } = useEvent();
   const listenerError = useListenerError();
@@ -11,7 +9,6 @@ export function useLiveQuery<T>(options: UseQueryOptions<T>) {
 
   return {
     data,
-    // A dead listener will never deliver, so there is nothing left to wait for.
     isLoading: isPending && currentEvent !== null && listenerError === null,
   };
 }
@@ -26,8 +23,6 @@ function withError(
   return message === null ? others : { ...others, [listener]: message };
 }
 
-/** Returns a function that records whether one of an event's listeners is
- * alive (`null`) or died (its error message). */
 export function useReportListenerError() {
   const queryClient = useQueryClient();
 

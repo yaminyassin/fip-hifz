@@ -71,7 +71,6 @@ export function NumberField({
           }
         }}
         onBlur={() => {
-          // Restore the last good value rather than leaving the field empty.
           if (isInvalid) setText(String(value));
         }}
       />

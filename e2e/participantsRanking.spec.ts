@@ -3,10 +3,6 @@ import { seedAuthenticatedSession } from "./auth";
 
 const EVENT_ID = "demo-2026";
 
-/**
- * The ranking is computed from the stored marks by the event's config, and
- * leaves out who is not finished.
- */
 test.describe("/participants ranking (config-driven engine output)", () => {
   test.beforeEach(async ({ page }) => {
     await seedAuthenticatedSession(page, { eventId: EVENT_ID });
@@ -27,11 +23,9 @@ test.describe("/participants ranking (config-driven engine output)", () => {
     const doneRow = page.getByRole("row").filter({ has: page.getByText("Zainab Haddad") });
     await expect(doneRow.getByText("100.50 pts")).toBeVisible();
 
-    // Not done, so not ranked.
     const activeRow = page.getByRole("row").filter({ has: page.getByText("Ahmad Al-Hafiz") });
     await expect(activeRow.getByText("pts")).toHaveCount(0);
 
-    // The same schedule group, so one table: ranked first, unranked last.
     const scheduleGroupRows = page
       .getByRole("table")
       .filter({ has: page.getByText("Zainab Haddad") })
@@ -55,8 +49,6 @@ test.describe("/participants ranking (config-driven engine output)", () => {
     const doneRow = page.getByRole("row").filter({ has: page.getByText("Zainab Haddad") });
     await doneRow.getByRole("button", { name: /details/i }).click();
 
-    // Only in the dialog: the statistics on the page have the same section
-    // labels.
     const dialog = page.getByTestId("score-details-dialog");
     await expect(dialog.getByRole("heading", { name: "Zainab Haddad" })).toBeVisible();
 

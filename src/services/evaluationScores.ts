@@ -35,11 +35,6 @@ import type {
 /** Maximum operations Firestore accepts in a single batched write. */
 const FIRESTORE_BATCH_LIMIT = 500;
 
-/**
- * One document per participant, jury and question, and one per participant and
- * jury for the adjustments.
- */
-
 export const EVALUATION_SCORES_COLLECTION = "evaluationScores";
 export const JURY_EVALUATION_INPUTS_COLLECTION = "juryEvaluationInputs";
 
@@ -101,7 +96,6 @@ async function writeEvaluationDocument(
         expectation.question.pageNumber) {
       throw new Error("Participant question page changed before the evaluation write completed");
     }
-    // Preserve the original createdAt on re-saves; only stamp it on first write.
     const now = Timestamp.now();
     const timestamps = existing.exists()
       ? { updatedAt: now }
@@ -125,7 +119,6 @@ export interface SaveEvaluationScoreParams {
   assignedQuestions: readonly number[];
 }
 
-/** Rejects values that the scoring engine would refuse. */
 export async function saveEvaluationScore(
   params: SaveEvaluationScoreParams,
   db: Firestore = firestore
@@ -227,7 +220,6 @@ export async function saveJuryEvaluationInputs(
 }
 
 export interface JuryMarks {
-  /** Keyed by question number. A question with no stored score is absent. */
   scores: Record<number, QuestionValueMap>;
   adjustments: AdjustmentValueMap;
 }
@@ -273,10 +265,6 @@ export async function loadJuryMarks(
   return marks;
 }
 
-/**
- * For when other pages are assigned. A large clear takes several batches;
- * running it again completes one that was interrupted.
- */
 export async function clearEvaluationScores(
   eventId: string,
   participantId: string,

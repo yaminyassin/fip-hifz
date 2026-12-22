@@ -31,7 +31,6 @@ function emit(event: { evaluation?: object } | null, { fromCache = false } = {})
 
 const published = (version: string) => ({ evaluation: { configVersion: version } });
 
-/** Stands in for the real loader: "loads" whatever the event points at. */
 async function load(
   _eventId: string,
   readers: {
@@ -156,7 +155,6 @@ describe("subscribeToEvaluationConfig", () => {
     });
 
     const { results } = subscribe();
-    // The hash is that of the config fetched ahead, so nothing is read again.
     emit({ evaluation: { configVersion: "v1", contentHash: "hash-v1" } });
     await settled();
     expect(results).toEqual([{ status: "ready", config: "hash-v1" }]);

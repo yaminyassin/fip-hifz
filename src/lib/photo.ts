@@ -5,7 +5,6 @@ export const MAX_PHOTO_DIMENSION = 800;
 /** Leaves plenty of headroom under Firestore's 1 MiB document ceiling. */
 export const MAX_STORED_PHOTO_BASE64_CHARS = 700_000;
 
-/** Photos are stored as bare base64 or as a data URL. */
 export function toPhotoDataUrl(photo: string | null | undefined): string | null {
   if (!photo) return null;
   const trimmed = photo.trim();
@@ -87,10 +86,6 @@ type PhotoErrorKey =
   | "admin.participants.errors.imageTooLarge"
   | "admin.participants.errors.imageProcessingError";
 
-/**
- * Scales a photo down to a JPEG that fits in a document. When it cannot be
- * decoded, the original is used if that fits.
- */
 export async function readAndResizePhoto(
   file: File
 ): Promise<{ photo: string } | { errorKey: PhotoErrorKey }> {

@@ -25,10 +25,6 @@ const STEPS: Step[] = [
   "adjustments",
 ];
 
-/**
- * Creates an event and its config in one commit. An event without a config
- * cannot be used, so there is no "configure later".
- */
 export function CreateEventWizard({
   onCreated,
   onCancel,

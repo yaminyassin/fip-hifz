@@ -240,7 +240,6 @@ export const ParticipantManagement = () => {
         />
       </div>
 
-      {/* No sensitive columns: those details are only in the form. */}
       <div className="border-2 rounded-md overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full divide-y divide-gray-200 dark:divide-gray-700">

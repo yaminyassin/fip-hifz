@@ -1,6 +1,5 @@
 export const QURAN_EDITION = "mushaf-v1";
 
-/** The pages are static files in public/quran. */
 export function buildQuranPageUrl(pageNumber: number): string {
   return `/quran/${QURAN_EDITION}/${pageNumber}.webp`;
 }

@@ -175,10 +175,8 @@ describe("computeParticipantScoring provenance", () => {
     const result = await computeParticipantScoring(
       participant,
       [
-        // jury-one: complete (both assigned questions)
         await scoreFixture(config, 1, { juryId: "jury-one" }),
         await scoreFixture(config, 2, { juryId: "jury-one" }),
-        // jury-two: incomplete (missing question 2) -> omitted, not fatal
         await scoreFixture(config, 1, { juryId: "jury-two" }),
       ],
       [],
@@ -191,7 +189,6 @@ describe("computeParticipantScoring provenance", () => {
 
   it("fails closed on a complete jury whose values are out of range", async () => {
     const config = buildTrialWeightedConfig();
-    // Complete, but 999 is more than the maximum of 10.
     const result = await computeParticipantScoring(
       participant,
       [
@@ -336,7 +333,6 @@ describe("useParticipants event generation", () => {
           }),
         ],
       });
-      // The adjustments listener must also deliver before any ranking publishes.
       firestoreHarness.listeners[5].next({ docs: [] });
     });
 
@@ -526,7 +522,6 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     store.applyAdjustmentsSnapshot(makeSnap(adjustments));
     const initial = await assertMatchesFull();
 
-    // 2. Single score edit on p1 -> p2 and p3 keep exact object identity
     const editedS1 = await scoreFor(p1, config, "j1", 1, {
       values: { accuracy: { x: 2, y: 1 }, delivery: { z: 1 } },
     });
@@ -538,7 +533,6 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     expect(afterScoreEdit[1]).toBe(initial[1]);
     expect(afterScoreEdit[2]).toBe(initial[2]);
 
-    // 3. activeQuestion change on p2 -> metadata updates without rescoring; p1/p3 untouched
     const p2Active = { ...p2, activeQuestion: 40, isActive: true };
     participants = [p1, p2Active, p3];
     store.applyParticipantsSnapshot(
@@ -552,14 +546,12 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     expect(afterActiveChange[1].juryResults).toBe(afterScoreEdit[1].juryResults);
     expect(afterActiveChange[1].activeQuestion).toBe(40);
 
-    // 4. Adjustment deletion on p1
     adjustments = [];
     store.applyAdjustmentsSnapshot(
       makeSnap(adjustments, [{ type: "removed", doc: makeDoc("a1", {}) }])
     );
     await assertMatchesFull();
 
-    // 5. Duplicate logical score key added then removed on p2
     const dupS3 = await scoreFor(p2Active, config, "j1", 1);
     scores = [...scores, { id: "s3-dup", data: dupS3 }];
     store.applyScoresSnapshot(
@@ -575,7 +567,6 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     const afterDupRemoved = await assertMatchesFull();
     expect(afterDupRemoved[1].scoringError).toBeUndefined();
 
-    // 6. Malformed global doc (no participantId) fails everyone closed, then removal recovers
     const badGlobal = { schemaVersion: 1 };
     scores = [...scores, { id: "bad-global", data: badGlobal }];
     store.applyScoresSnapshot(
@@ -590,7 +581,6 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     );
     await assertMatchesFull();
 
-    // 7. Reassignment (assignedQuestions change) invalidates old scores for p1
     const p1Reassigned = { ...p1, assignedQuestions: [11, 22] };
     participants = [p1Reassigned, p2Active, p3];
     store.applyParticipantsSnapshot(
@@ -602,7 +592,6 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     const afterReassign = await assertMatchesFull();
     expect(afterReassign[0].finalScore).toBe(-1);
 
-    // 8. Category change to unknown category fails closed
     const p3BadCat = { ...p3, category: "MISSING_CAT" };
     participants = [p1Reassigned, p2Active, p3BadCat];
     store.applyParticipantsSnapshot(
@@ -614,7 +603,6 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     const afterBadCat = await assertMatchesFull();
     expect(afterBadCat[2].scoringError).toContain("MISSING_CAT");
 
-    // 9. Participant deletion
     participants = [p1Reassigned, p2Active];
     store.applyParticipantsSnapshot(
       makeSnap(
@@ -624,7 +612,6 @@ describe("IncrementalScoringStore equivalence with full recompute", () => {
     );
     await assertMatchesFull();
 
-    // 10. Config change triggers full recompute
     config = {
       ...buildTrialWeightedConfig(),
       configVersion: "trial-v2",
@@ -702,18 +689,15 @@ describe("useParticipants listener lifecycle, prewarm, and in-flight compute", (
     });
     const beforeClose = queryClient.getQueryData(liveQueries.participants("event-one").queryKey);
 
-    // Unmount and close all listeners (as after the 60 s linger window expires).
     first.unmount();
     cleanupAllListeners(queryClient);
 
-    // Reopen: data changed on Firestore while closed (name updated and new score penalty).
     const updatedParticipant: Participant = { ...pDone, name: "Updated Name" };
     const updatedScores = await validScoresFor(updatedParticipant, config, "jury-one", 2);
 
     const second = renderHook(() => useParticipants(), { wrapper });
     expect(firestoreHarness.listeners).toHaveLength(6);
 
-    // Fresh participants snapshot arrives first; scores and adjustments have NOT arrived yet.
     act(() => {
       firestoreHarness.listeners[3].next({
         docs: [
@@ -732,7 +716,6 @@ describe("useParticipants listener lifecycle, prewarm, and in-flight compute", (
       queryClient.getQueryData(liveQueries.participants("event-one").queryKey)
     ).toBe(beforeClose);
 
-    // Fresh scores arrive next; adjustments STILL have not arrived.
     act(() => {
       firestoreHarness.listeners[4].next({
         docs: updatedScores.map((s) => snapshotDocument(s.id, s.data)),
@@ -770,7 +753,6 @@ describe("useParticipants listener lifecycle, prewarm, and in-flight compute", (
     const pDone: Participant = { ...participant, id: "p-inflight", isDone: true };
     const scores = await validScoresFor(pDone, config, "jury-one", 0);
 
-    // Gate crypto.subtle.digest so compute() pauses mid-flight.
     const realDigest = crypto.subtle.digest.bind(crypto.subtle);
     const resolvers: Array<() => void> = [];
     const digestSpy = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (alg, data) => {
@@ -802,8 +784,6 @@ describe("useParticipants listener lifecycle, prewarm, and in-flight compute", (
 
       first.unmount();
 
-      // Both the hook that is still mounted and one that mounts later get the
-      // result.
       act(() => {
         while (resolvers.length > 0) resolvers.shift()?.();
       });
@@ -862,7 +842,6 @@ describe("useParticipants listener lifecycle, prewarm, and in-flight compute", (
         expect(resolvers.length).toBeGreaterThan(0);
       });
 
-      // Simulate event logout clearing stores and query cache mid-compute.
       hook.unmount();
       cleanupAllListeners(queryClient);
       clearScoringStores(queryClient, "event-one");
@@ -912,7 +891,6 @@ describe("useParticipants listener lifecycle, prewarm, and in-flight compute", (
       await Promise.resolve();
     });
 
-    // Nothing published while config is null (no flash of finalScore: -1).
     expect(queryClient.getQueryData(liveQueries.participants("event-one").queryKey)).toBeUndefined();
     expect(result.current.isLoading).toBe(true);
 

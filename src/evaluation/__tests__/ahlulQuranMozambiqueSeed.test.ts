@@ -48,7 +48,6 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
 
   it("covers exactly the Juz span each category claims, with no gap or overlap", async () => {
     const config = await buildAhlulQuranMozambiqueConfig(AT);
-    // Category id -> the Juz span written on the sheet.
     const expectedSpans: Record<string, [number, number]> = {
       A1: [30, 30],
       A2: [1, 1],
@@ -64,7 +63,6 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
         .slice()
         .sort((a, b) => a.questionNumber - b.questionNumber);
 
-      // The slots cover the whole span without gaps or overlaps.
       expect(slots[0].pageRange.startPage, id).toBe(juzToPageMap[juzStart].start);
       expect(slots[slots.length - 1].pageRange.endPage, id).toBe(
         juzToPageMap[juzEnd].end
@@ -75,7 +73,6 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
         );
       }
 
-      // The big screen shows the lowest to the highest Juz of the slots.
       const derivedStart = Math.min(...slots.map((s) => s.sourceJuzRange!.start));
       const derivedEnd = Math.max(...slots.map((s) => s.sourceJuzRange!.end));
       expect([derivedStart, derivedEnd], id).toEqual([juzStart, juzEnd]);
@@ -92,7 +89,6 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
   });
 
   it("claims no category artwork — the bundled art is for the Lisbon scheme", async () => {
-    // The artwork is the Lisbon event's, whose A2 covers other Juz.
     const config = await buildAhlulQuranMozambiqueConfig(AT);
     for (const [id, category] of Object.entries(config.categories)) {
       expect(category.assetRef, id).toBeUndefined();
@@ -101,7 +97,6 @@ describe("Ahlul Qur'an Mozambique seed: categories", () => {
 });
 
 describe("Ahlul Qur'an Mozambique seed: the page-splitting rule", () => {
-  // The published splits, made by hand, whose span is a whole number of Juz.
   it.each([
     ["A1 (Juz 1-5)", 3, 101, 2, [[3, 51], [52, 101]]],
     ["A2 (Juz 26-30)", 502, 596, 2, [[502, 548], [549, 596]]],
@@ -137,7 +132,6 @@ describe("Ahlul Qur'an Mozambique seed: scoring rubric", () => {
     expect(tajweed.inputs.map((input) => input.id)).toEqual(["minor"]);
     expect(tajweed.inputCount).toBe(1);
 
-    // Not with weight 0 or in a rule either.
     const allInputIds = [
       ...Object.values(config.questionTypes).flatMap((qt) =>
         qt.inputs.map((input) => `${qt.id}.${input.id}`)
@@ -168,7 +162,6 @@ describe("Ahlul Qur'an Mozambique seed: scoring rubric", () => {
     expect(weightOf("waqf", "waqf_ibtida_meaning")).toBe(0.7);
     expect(weightOf("husn_al_ada", "mistakes")).toBe(1);
 
-    // "Times stuck" is recorded but must never move the score.
     const stuck = config.questionTypes.hifdh.inputs.find((i) => i.id === "stuck");
     expect(stuck?.role).toBe("informational");
 
@@ -229,8 +222,6 @@ describe("Ahlul Qur'an Mozambique seed: scoring rubric", () => {
 
   it("caps a section's deduction at its own cap", async () => {
     const config = await buildAhlulQuranMozambiqueConfig(AT);
-    // 10 minor mistakes = 10 marks, well under the 30 cap; 10 husn mistakes
-    // = 10 marks, exactly at the 10 cap.
     const result = scoreQuestion(config, {
       hifdh: { judge_correction: 0, self_correction: 0, stuck: 0 },
       tajweed: { minor: 10 },

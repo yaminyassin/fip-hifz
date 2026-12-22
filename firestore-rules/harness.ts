@@ -53,7 +53,6 @@ export async function db(): Promise<Firestore> {
   return env.unauthenticatedContext().firestore() as unknown as Firestore;
 }
 
-/** Writes data with the rules bypassed, like the Admin SDK does. */
 export async function seed(
   fn: (db: Firestore) => Promise<void>
 ): Promise<void> {
@@ -67,9 +66,6 @@ export async function clearData(): Promise<void> {
   const env = await getTestEnv();
   await env.clearFirestore();
 }
-
-// These mirror the production data. Tests change a copy, so that one line shows
-// what is being violated.
 
 export const EVENT_ID = "rules-test-event";
 
@@ -150,10 +146,6 @@ export const evaluationConfig = {
   participantAdjustments: {},
 };
 
-/**
- * The 13 fields that every production participant has, plus the optional ones
- * the app writes.
- */
 export const participantDoc = {
   name: "Amina Rahman",
   age: 15,
@@ -170,7 +162,6 @@ export const participantDoc = {
   activeQuestion: 27,
 };
 
-/** A production-shaped legacy participant: no evaluationStarted, no createdAt. */
 export const legacyParticipantDoc = {
   ...participantDoc,
   email: "legacy@example.com",

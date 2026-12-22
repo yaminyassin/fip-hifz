@@ -15,8 +15,8 @@ import { getEmulatorFirestore } from "./firestoreTestClient";
 
 const EVENT_ID = "demo-2026";
 const JURY_ID = "jury-three";
-const FIRST_PARTICIPANT = "participant-active"; // CAT_A, pages [27, 76]
-const SECOND_PARTICIPANT = "participant-inactive"; // CAT_B, pages [69, 202, 335]
+const FIRST_PARTICIPANT = "participant-active";
+const SECOND_PARTICIPANT = "participant-inactive";
 
 function participantRef(id: string) {
   return doc(getEmulatorFirestore(), "events", EVENT_ID, "participants", id);
@@ -61,7 +61,6 @@ async function clearScores() {
   }
 }
 
-/** Milliseconds of JavaScript the page runs during an idle window. */
 async function idleScriptTime(page: Page, windowMs: number): Promise<number> {
   const session = await page.context().newCDPSession(page);
   await session.send("Performance.enable");
@@ -100,7 +99,6 @@ test.describe("/jury: state synchronisation", () => {
     await expect(page.getByText("Ahmad Al-Hafiz")).toBeVisible();
 
     await page.getByRole("button", { name: "Judge Correction Increase score" }).click();
-    // The save is debounced by 500ms; the organiser moves on inside that window.
     await setActiveParticipant(SECOND_PARTICIPANT);
     await expect(page.getByText("Ahmad Al-Hafiz")).toBeHidden();
 
@@ -110,8 +108,6 @@ test.describe("/jury: state synchronisation", () => {
     expect(await fetchScores(SECOND_PARTICIPANT)).toHaveLength(0);
   });
 
-  // Reassigning a participant's pages clears the marks given for the old
-  // ones. Going back to another participant is not a reassignment.
   test("switching between two drawn participants keeps the marks already stored", async ({
     page,
   }) => {

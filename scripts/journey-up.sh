@@ -17,7 +17,6 @@ DATA_DIR=".emulator-data/chrome"
 
 cd "$(dirname "$0")/.."
 
-# firebase-tools needs JDK 25 or newer, but reports an older one late and vaguely.
 java_major() {
   "$1" -version 2>&1 | head -1 | sed -E 's/.*version "([0-9]+).*/\1/'
 }

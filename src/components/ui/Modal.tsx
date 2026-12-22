@@ -8,14 +8,11 @@ import { cn } from "@/lib/utils";
 interface ModalProps {
   title: ReactNode;
   onClose: () => void;
-  /** Wider or narrower than the default, e.g. "max-w-4xl". */
   className?: string;
   children: ReactNode;
   "data-testid"?: string;
 }
 
-/** A dialog over the page, open for as long as it is rendered. Escape, a click
- * next to it and the close button all close it. */
 export function Modal({ title, onClose, className, children, ...props }: ModalProps) {
   const { t } = useTranslation();
 

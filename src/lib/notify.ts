@@ -1,17 +1,5 @@
 import { isToastOpen, toast } from "@/components/shadcn/use-toast";
 
-/**
- * The app's notifications.
- *
- * - Only one toast is visible at a time (TOAST_LIMIT), so a notification with the
- *   same key updates it. What can fail several times in a loop should be one
- *   message.
- * - Errors stay until dismissed: an operator who looked away has to know that a
- *   score was not saved.
- * - The audience pages show none. They are projected in front of the whole hall
- *   and report problems in their own layout, see LiveUpdatesBanner.
- */
-
 const AUDIENCE_ROUTES = ["/big-screen", "/quran-page", "/randomizer-audience"];
 
 function isAudienceRoute(): boolean {
@@ -26,7 +14,6 @@ type ToastHandle = ReturnType<typeof toast>;
 const active = new Map<string, ToastHandle>();
 
 export interface NotifyOptions {
-  /** Stable identity for this notification. Repeat calls update in place. */
   key: string;
   title: string;
   description?: string;
@@ -44,7 +31,6 @@ function show(
     title: options.title,
     description: options.description,
     variant,
-    // Radix reads `duration`; Infinity means "until dismissed".
     duration: persistent ? Infinity : undefined,
   };
 
@@ -59,10 +45,6 @@ function show(
   active.set(options.key, handle);
 }
 
-/**
- * For a failure after which going on would produce wrong data. Stays until
- * dismissed.
- */
 export function notifyError(options: NotifyOptions): void {
   show(options, "destructive", true);
 }
@@ -78,7 +60,6 @@ export function dismissNotification(key: string): void {
   active.delete(key);
 }
 
-/** So that a second failure of the same kind updates its toast. */
 export const NOTIFY_KEYS = {
   juryScoreSave: "jury.score.save",
   juryScoreLoad: "jury.score.load",

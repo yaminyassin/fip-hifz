@@ -22,8 +22,6 @@ if (useEmulator) {
 
   connectFirestoreEmulator(firestore, host, port);
 } else if (import.meta.env.PROD && firebaseConfig.measurementId && typeof window !== "undefined") {
-  // Load Analytics after initial render so it stays out of the entry bundle
-  // and does not issue external requests before the page is interactive.
   const initAnalytics = () => {
     void import("firebase/analytics").then(({ getAnalytics }) => {
       getAnalytics(app);

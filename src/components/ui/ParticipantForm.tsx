@@ -50,7 +50,6 @@ const AVAILABLE_TIMES = [
   { value: "afternoon", label: "Afternoon" },
 ];
 
-/** Reads the format this form writes, like "S6: Saturday afternoon". */
 function parseSchedule(scheduled: string): { day: string; time: string } {
   const match = scheduled.trim().match(/^(S\d+):\s*\w+\s+(\w+)$/i);
   return match ? { day: match[1].toUpperCase(), time: match[2].toLowerCase() } : { day: "", time: "" };
@@ -77,8 +76,6 @@ export const ParticipantForm = ({
   const isEditing = !!participant;
   const { photo: storedPhoto, isLoading: isLoadingPhoto } = useParticipantPhoto(participant);
 
-  // `photo` is separate, so that editing something else neither overwrites nor
-  // uploads it again.
   const [formData, setFormData] = useState<Omit<ParticipantDetails, "photo">>({
     name: participant?.name || "",
     age: participant?.age || 0,
@@ -183,8 +180,6 @@ export const ParticipantForm = ({
     if (!formData.name.trim()) {
       newErrors.name = t("admin.participants.errors.nameRequired");
     } else if (!isEditing) {
-      // Editing keeps the existing document id (no rename), so only a new
-      // participant's name has to yield a valid id.
       const idError = participantIdValidationError(generateParticipantId(formData.name));
       if (idError) newErrors.name = idError;
     }
@@ -214,7 +209,6 @@ export const ParticipantForm = ({
     return Object.keys(newErrors).length === 0;
   };
 
-  // The listener in useParticipants brings the saved participant back.
   const save = useMutation({
     mutationFn: async ({ eventId, details }: { eventId: string; details: ParticipantDetails }) => {
       if (participant) {

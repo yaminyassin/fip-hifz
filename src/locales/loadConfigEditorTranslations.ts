@@ -4,10 +4,6 @@ import configEditorPT from "./pt/configEditor.json";
 
 let registered = false;
 
-/**
- * Called by the config editor itself, so that other pages do not download its
- * texts.
- */
 export function registerConfigEditorTranslations(): void {
   if (registered) return;
   registered = true;

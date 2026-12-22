@@ -1,5 +1,4 @@
 #!/usr/bin/env vpx
-/** Read-only dump of a live event's descriptor, config and participants. */
 import { initializeApp } from "firebase/app";
 import { getFirestore, doc, getDoc, collection, getDocs } from "firebase/firestore";
 process.loadEnvFile(new URL("../.env", import.meta.url));

@@ -8,7 +8,6 @@ export function scheduleOf(participant: Scheduled): string {
   return participant.scheduled || UNSCHEDULED;
 }
 
-/** Numbers in numeric order, then text, then "Unscheduled". */
 function compareSchedules(a: string, b: string): number {
   if (a === UNSCHEDULED) return 1;
   if (b === UNSCHEDULED) return -1;
@@ -16,7 +15,6 @@ function compareSchedules(a: string, b: string): number {
   return Number.isNaN(byNumber) ? a.localeCompare(b) : byNumber;
 }
 
-/** The schedules in use, in order, each with its participants. */
 export function groupBySchedule<T extends Scheduled>(participants: readonly T[]): [string, T[]][] {
   const groups = new Map<string, T[]>();
   for (const participant of participants) {

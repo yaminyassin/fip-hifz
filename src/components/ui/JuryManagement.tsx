@@ -36,7 +36,6 @@ export const JuryManagement = () => {
     setShowAddForm(true);
   };
 
-  // The listener in useJuryMembers takes the deleted member off the list.
   const deleteMutation = useMutation({
     mutationFn: async (jury: Jury) => {
       if (!currentEvent) throw new Error("No event selected");

@@ -311,8 +311,6 @@ export function QuestionTypesSection({ draft, dispatch, disabled }: SectionProps
                             })
                           }
                         />
-                        {/* An informational input carries no weight at all —
-                            the validator rejects the key outright. */}
                         {input.role === "scored" ? (
                           <NumberField
                             label={t("configEditor.inputs.weight")}

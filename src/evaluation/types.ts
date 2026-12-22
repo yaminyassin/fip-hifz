@@ -1,11 +1,5 @@
 import { Timestamp } from "firebase/firestore";
 
-/**
- * The config and score types, see docs/migrations/phase-1-evaluation-model.md,
- * section 2. Nothing of the app is imported here, so the scoring engine does
- * not depend on React or on listeners.
- */
-
 export type ConfigVersion = string;
 export type ScoringFingerprint = string;
 export type CategoryId = string;
@@ -31,7 +25,6 @@ export interface EventEvaluationDescriptorV2 {
   configPath: string;
   contentHash: string;
   scoringFingerprint: ScoringFingerprint;
-  /** The config editor in the app, or a script in scripts/. */
   provisionedBy: ProvisionedBy;
   provisionedAt: Timestamp;
 }
@@ -58,8 +51,8 @@ export interface LocalizedText {
 }
 
 export interface PageRange {
-  startPage: number; // inclusive
-  endPage: number; // inclusive
+  startPage: number;
+  endPage: number;
 }
 
 export interface CategoryQuestionSlot {
@@ -73,12 +66,11 @@ export interface CategoryQuestionSlot {
 
 export interface EventCategoryDefinition {
   id: CategoryId;
-  groupId?: string; // filtering only
+  groupId?: string;
   label: LocalizedText;
   order: number;
   questionCount: number;
   questionSlots: readonly CategoryQuestionSlot[];
-  /** URL or path of the category's artwork, if there is any. */
   assetRef?: string;
 }
 

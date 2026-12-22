@@ -1,10 +1,6 @@
 import { test, expect } from "./test";
 import { seedAuthenticatedSession } from "./auth";
 
-/**
- * An event without a valid evaluation config must visibly fail closed: the gate
- * shows an error in place of the page.
- */
 const UNCONFIGURED_EVENT_ID = "unconfigured-event";
 
 test.describe("EvaluationConfigGate: an unconfigured event fails closed in the actual UI", () => {

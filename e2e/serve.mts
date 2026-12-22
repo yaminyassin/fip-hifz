@@ -29,7 +29,6 @@ await Promise.all(
     if (process.env.E2E_DEV) {
       const server = await createServer({
         ...config,
-        // Two dev servers cannot share one cache.
         cacheDir: `node_modules/.cache/e2e/${worker}-dev`,
         server: { ...address, hmr: false },
       });

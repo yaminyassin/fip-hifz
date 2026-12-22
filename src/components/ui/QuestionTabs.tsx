@@ -31,10 +31,6 @@ interface QuestionTabsProps {
   disabled?: boolean;
 }
 
-/**
- * One tab per question of the category, drawn or not. A category that is
- * missing from the config is an error, not an empty list.
- */
 export const QuestionTabs = ({
   participant,
   juryMember,

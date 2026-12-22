@@ -7,7 +7,6 @@ type QuranViewerProps = {
   pageNumber?: number;
   questionNumber?: number;
   hasAssignedQuestions?: boolean;
-  /** Loaded once the visible page is there, so they do not slow it down. */
   preloadPages?: readonly number[];
 };
 
@@ -20,7 +19,6 @@ export function QuranViewer({
   const { t } = useTranslation();
 
   const { url } = useQuranPage(pageNumber);
-  // The image that failed to load; another page starts afresh.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const hasError = failedUrl !== null && failedUrl === url;
 

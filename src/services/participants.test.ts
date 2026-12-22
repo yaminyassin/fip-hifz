@@ -76,8 +76,8 @@ describe("participant writes", () => {
     const transaction = {
       get: vi
         .fn()
-        .mockResolvedValueOnce({ exists: () => true }) // amina_rahman taken
-        .mockResolvedValueOnce({ exists: () => false }), // amina_rahman_1 free
+        .mockResolvedValueOnce({ exists: () => true })
+        .mockResolvedValueOnce({ exists: () => false }),
       set: vi.fn((ref: { path: string }) => setRefs.push(ref)),
     };
     mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));

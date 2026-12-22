@@ -37,20 +37,13 @@ class ChunkErrorBoundary extends Component<ChunkErrorBoundaryProps, ChunkErrorBo
 }
 
 interface LazyBoundaryProps {
-  /** Remounts the error boundary cleanly when switching between lazy views. */
   resetKey?: string;
-  /** Called before re-rendering on Retry (should call `chunk.reset()`). */
   onRetry: () => void;
   loadingFallback: ReactNode;
-  /** Optional custom error surface; defaults to an inline alert with Retry. */
   errorFallback?: (retry: () => void) => ReactNode;
   render: () => ReactNode;
 }
 
-/**
- * Isolates a lazy-loaded view so an offline chunk download failure never tears
- * down the surrounding screen or discards unsaved user input.
- */
 export function LazyBoundary({
   resetKey,
   onRetry,

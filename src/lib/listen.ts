@@ -25,8 +25,6 @@ export function listen<T extends Snapshot>(
   let hasDelivered = false;
 
   return onSnapshot(
-    // Queries and document references take different overloads, but the call is
-    // the same.
     target as Query,
     // Without this there is no word of the server confirming an empty result.
     { includeMetadataChanges: true },
@@ -36,7 +34,7 @@ export function listen<T extends Snapshot>(
         if (isEmpty && snapshot.metadata.fromCache) return;
         hasDelivered = true;
       } else if ("docs" in snapshot && snapshot.docChanges().length === 0) {
-        return; // Only the metadata changed.
+        return;
       }
       onData(snapshot as T);
     },

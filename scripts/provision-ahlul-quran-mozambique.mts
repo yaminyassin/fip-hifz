@@ -91,7 +91,6 @@ function parseArgs(argv: readonly string[]): CliArgs {
   }
   return {
     target,
-    // Writing to a real project is never the default, and --dry-run always wins.
     apply: flags.has("--apply") && !flags.has("--dry-run"),
     seedJury: flags.has("--seed-jury"),
     replaceParticipants: flags.has("--replace-participants"),
@@ -129,7 +128,6 @@ function planParticipants(
     }
     seenIds.set(id, entry.row);
 
-    // A participant in an unknown category could never be scored.
     if (!(entry.category in config.categories)) {
       errors.push(
         `row ${entry.row} ("${entry.name}"): category "${entry.category}" ` +
@@ -155,9 +153,6 @@ function planParticipants(
         country: entry.country,
         category: entry.category,
         school: entry.school,
-        // `scheduled` is a session, like "S5: Friday afternoon", which the
-        // sheet does not give. With the row number in its place there would be
-        // 30 sessions of one participant.
         scheduled: "",
         isDone: false,
         isActive: false,
@@ -165,7 +160,6 @@ function planParticipants(
         parentsName: "",
         phoneNum: "",
         email: "",
-        // Drawn by the randomizer during the competition.
         assignedQuestions: [],
         activeQuestion: 0,
       },
@@ -188,7 +182,6 @@ function descriptorFor(config: EventEvaluationConfigV2): EventEvaluationDescript
   };
 }
 
-/** Puts the config through the app's own loader before anything is written. */
 async function preflight(config: EventEvaluationConfigV2): Promise<void> {
   const validation = validateEvaluationConfig(config);
   if (!validation.ok) {

@@ -16,10 +16,8 @@ import { getEmulatorFirestore } from "./firestoreTestClient";
 
 const EVENT_ID = "demo-2026";
 const JURY_ID = "jury-three";
-const PARTICIPANT_ID = "participant-active"; // Ahmad Al-Hafiz, category CAT_A, pages [27, 76]
+const PARTICIPANT_ID = "participant-active";
 
-// Score/adjustment document IDs are an opaque hash of their logical key, so
-// tests locate them by their identifying fields rather than a reconstructed id.
 async function fetchScoreDoc(
   firestore: Firestore,
   questionNumber: number
@@ -44,13 +42,8 @@ async function fetchAdjustmentDoc(
   return snap.docs[0];
 }
 
-/**
- * The jury form follows the event's config: tabs from the category, sections
- * from the question types, the warning from the override rules.
- */
 test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
   test.beforeEach(async ({ page }) => {
-    // The participant these tests score: Ahmad Al-Hafiz, CAT_A.
     const firestore = getEmulatorFirestore();
     const batch = writeBatch(firestore);
     batch.update(doc(firestore, "events", EVENT_ID, "participants", "participant-active"), {
@@ -178,7 +171,6 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
       name: "Judge Correction Increase score",
     });
 
-    // The example config voids a question from 3 judge corrections.
     await judgeCorrectionIncrease.click();
     await judgeCorrectionIncrease.click();
     await expect(
@@ -188,7 +180,6 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
     await judgeCorrectionIncrease.click();
     await expect(page.getByText(/this question will be voided/i)).toBeVisible();
 
-    // The save is debounced.
     await expect
       .poll(async () => {
         const snap = await fetchScoreDoc(firestore, 1);
@@ -202,8 +193,6 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
   }) => {
     const firestore = getEmulatorFirestore();
 
-    // Switching tabs inside the 500 ms debounce window must flush the pending
-    // save.
     const fluencyIncrease = page.getByRole("button", { name: "Fluency Increase score" });
     await fluencyIncrease.click();
     await page.getByRole("button", { name: "Q2 Page 76" }).click();
@@ -215,13 +204,9 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
       })
       .toBe(1);
 
-    // Q1 has the saved value again, not the default.
     await page.getByRole("button", { name: "Q1 Page 27" }).click();
     await expect(page.getByTestId("score-input-Fluency")).toContainText("1");
 
-    // Restore Q1's fluency back to its default (0) and let that save land,
-    // so this test leaves no residual score state for the tests below,
-    // which assume a clean slate for this participant/jury.
     await page.getByRole("button", { name: "Fluency Decrease score" }).click();
     await expect
       .poll(async () => {
@@ -251,19 +236,16 @@ test.describe("/jury: config-driven evaluation flow (demo-2026, CAT_A)", () => {
     await page.getByRole("button", { name: /finish/i }).click();
     await expect(page.getByRole("button", { name: /completed/i })).toBeVisible();
 
-    // Q1 doc: score = 100 (base) + 1*1 (fluency weight 1, add) = 101.
     const q1 = await fetchScoreDoc(firestore, 1);
     expect(q1).toBeDefined();
     expect(q1?.data()?.categoryId).toBe("CAT_A");
     expect(q1?.data()?.pageNumber).toBe(27);
     expect(q1?.data()?.values.presentation.fluency).toBe(1);
 
-    // Finish saves the question on screen even when it is untouched.
     const q2 = await fetchScoreDoc(firestore, 2);
     expect(q2).toBeDefined();
     expect(q2?.data()?.pageNumber).toBe(76);
 
-    // The same goes for the adjustments.
     const adjustments = await fetchAdjustmentDoc(firestore);
     expect(adjustments).toBeDefined();
     expect(adjustments?.data()?.values.overall_bonus.bonus).toBe(0);

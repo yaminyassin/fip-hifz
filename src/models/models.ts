@@ -7,11 +7,6 @@ export type AppConfigPreviousQuestions = {
   updatedAt?: Timestamp;
 };
 
-/**
- * Marks are not here: their shape is in each event's config, see
- * src/evaluation/types.ts.
- */
-
 export type Participant = {
   id: string;
   name: string;
@@ -19,17 +14,17 @@ export type Participant = {
   country: string;
   category: string;
   school: string;
-  scheduled: string; // the session, e.g. "S6: Saturday afternoon", or a number
+  scheduled: string;
   isDone: boolean;
   isActive: boolean;
-  flag: string; // flag emoji of the country (auto-derived from country name)
+  flag: string;
   parentsName: string;
   phoneNum: string;
   email?: string;
   photo?: string; // Legacy inline base64 photo (new writes store photos in participantPhotos/{id})
-  hasPhoto?: boolean; // True when a photo exists in events/{eventId}/participantPhotos/{id}
-  assignedQuestions: number[]; // page numbers, one per question
-  activeQuestion: number; // The page number the participant is currently reciting
+  hasPhoto?: boolean;
+  assignedQuestions: number[];
+  activeQuestion: number;
   evaluationStarted?: boolean;
 };
 

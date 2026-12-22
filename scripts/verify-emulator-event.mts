@@ -43,7 +43,6 @@ if (!EMULATOR_HOST) {
   process.exit(1);
 }
 
-/** Collections that may exist under an event. Anything else is a stray write. */
 const ALLOWED_EVENT_SUBCOLLECTIONS = new Set([
   "app_config",
   "participants",
@@ -340,9 +339,6 @@ async function main(): Promise<void> {
   finish();
 }
 
-/**
- * Scores a participant from the stored documents, not from what the app shows.
- */
 function recompute(
   config: EventEvaluationConfigV2,
   questionCount: number,
@@ -366,7 +362,6 @@ function recompute(
       jury.adjustmentValues
     );
     if (!result.ok) {
-      // The average leaves out an incomplete jury, so say which ones are.
       console.log(
         `  INFO  jury "${jury.juryId}" omitted: ${result.errors.join("; ")}`
       );

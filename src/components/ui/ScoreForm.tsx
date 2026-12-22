@@ -23,13 +23,10 @@ interface ScoreFormProps {
   onQuestionChange: (questionNumber: number) => void;
   onDone: () => void;
   onGoToActiveQuestion: () => void;
-  /** False until the stored marks have been read — inputs stay locked. */
   isReady: boolean;
   isSaving: boolean;
-  /** Last write that did not reach Firestore, or null. */
   saveError: JuryScoreSaveError | null;
   loadError: string | null;
-  /** Why Finish was refused, or null. */
   finishError: JuryFinishError | null;
   onRetryLoad: () => void;
   onDismissSaveError: () => void;

@@ -3,9 +3,7 @@ import { loadEvaluationConfig, type LoadEvaluationConfigResult } from "@/evaluat
 import { firestore } from "@/lib/firebase";
 
 interface EvaluationConfigObserver {
-  /** The event's config, now and every time new rules are published. */
   onResult: (result: LoadEvaluationConfigResult) => void;
-  /** Whether what Firestore delivers is up to date with the server. */
   onConnectionChange: (isConnected: boolean) => void;
 }
 
@@ -21,7 +19,6 @@ export function subscribeToEvaluationConfig(
   { onResult, onConnectionChange }: EvaluationConfigObserver
 ): () => void {
   let isStopped = false;
-  // The descriptor whose config is loaded, or being loaded.
   let requested: string | undefined;
 
   // Fetched ahead, at the same time as the event document. It is only used when
@@ -61,7 +58,6 @@ export function subscribeToEvaluationConfig(
         }
         const config = await getDoc(doc(firestore, configPath)).catch((error: unknown) => {
           if (isOffline(error)) throw error;
-          // Anything else, like a refused read, is the same as a missing config.
           return undefined;
         });
         return config?.data();
@@ -90,7 +86,6 @@ export function subscribeToEvaluationConfig(
     { includeMetadataChanges: true },
     (event) => {
       onConnectionChange(!event.metadata.fromCache);
-      // From memory, "no such event" only means that it was never loaded.
       if (event.exists() || !event.metadata.fromCache) void load(event.data());
     },
     (error) => onResult({ status: "failClosed", reason: error.message })

@@ -13,10 +13,6 @@ import { EMULATOR_HOST, PROJECT_ID } from "./worker";
 const EVENT_ID = "demo-2026";
 const REPOSITORY_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-/**
- * The fingerprint as it was before labels and assets were left out of it: the
- * raw scoring fields.
- */
 async function legacyScoringFingerprint(
   config: EventEvaluationConfigV2
 ): Promise<string> {
@@ -95,7 +91,6 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
     ...original,
     scoringFingerprint: legacyFingerprint,
   };
-  // contentHash covers scoringFingerprint, so it moves too.
   const legacyContentHash = await sha256Hex(
     canonicalStringify({
       schemaVersion: legacyConfigNoHash.schemaVersion,
@@ -119,7 +114,6 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
     "evaluation.scoringFingerprint": legacyFingerprint,
   });
 
-  // As on a real deployment, the scores carry the old fingerprint too.
   const scoreIds = [
     await evaluationScoreDocId("participant-done", "jury-one", 1),
     await evaluationScoreDocId("participant-done", "jury-one", 2),
@@ -169,13 +163,11 @@ test("restamp-configs repairs an event stamped under the old fingerprint algorit
   const repaired = await readConfig();
   expect(repaired.scoringFingerprint).toBe(original.scoringFingerprint);
   expect(repaired.contentHash).toBe(original.contentHash);
-  // When the event was provisioned must not change.
   expect(repaired.provisionedAt).toEqual(original.provisionedAt);
 
   const loaded = await loadThroughRealLoader();
   expect(loaded.status).toBe("ready");
 
-  // With the old fingerprint the scores would drop out of the ranking.
   for (const id of scoreIds) {
     const snapshot = await getDoc(
       doc(firestore, "events", EVENT_ID, "evaluationScores", id)

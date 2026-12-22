@@ -193,7 +193,6 @@ describe("validateEvaluationConfig: rejects invalid configs", () => {
               { input: { questionTypeId: "accuracy", inputId: "x" }, operator: "gte", value: 1 },
             ],
           },
-          // It would otherwise end up in the scoring fingerprint.
           action: { kind: "voidQuestion", score: 100 },
         }];
         return "overrideRules[0].action.score";
@@ -583,8 +582,6 @@ describe("validateEvaluationConfig: rejects invalid configs", () => {
     expect(result.errors.some((e) => e.includes("overrideRules"))).toBe(true);
     expect(result.config).toBeNull();
 
-    // Should such a config ever get past validation, the engine has to throw
-    // rather than score.
     const brokenConfig = withoutOverrideRules as unknown as EventEvaluationConfigV2;
     expect(() =>
       scoreQuestion(brokenConfig, { accuracy: { x: 0, y: 0 }, delivery: { z: 0 } })
@@ -594,8 +591,6 @@ describe("validateEvaluationConfig: rejects invalid configs", () => {
   it("rejects a category whose record key does not match its embedded id", () => {
     const result = mutate((c) => {
       const categories = { ...c.categories };
-      // Key "S" now holds a category whose embedded `id` is "T" — nothing
-      // upstream can tell which one is authoritative.
       categories.S = { ...categories.S, id: "T" };
       return { ...c, categories };
     });

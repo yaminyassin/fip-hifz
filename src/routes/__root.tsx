@@ -11,13 +11,11 @@ import { EventProvider } from "@/contexts/EventContext";
 import { readAuthenticatedEvents, readLastEvent } from "@/lib/eventIdentity";
 
 interface RootSearch {
-  /** The event every page works on, e.g. /admin?event=demo-2026. */
   event?: string;
 }
 
 export const Route = createRootRoute({
   validateSearch: ({ event }: { event?: unknown } & SearchSchemaInput): RootSearch => {
-    // The router reads ?event=2026 as a number.
     const eventId = typeof event === "number" ? String(event) : event;
     return typeof eventId === "string" && eventId !== "" ? { event: eventId } : {};
   },

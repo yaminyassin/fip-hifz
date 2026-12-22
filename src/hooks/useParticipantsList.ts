@@ -12,8 +12,6 @@ export function participantsListenerKey(eventId: string): string {
   return `participants-${eventId}`;
 }
 
-// Every document is converted once, for all components, and again only when it
-// has changed.
 const parsedSnapshots = new WeakMap<QuerySnapshot, Participant[]>();
 
 function toParticipantList(
@@ -58,10 +56,6 @@ function toParticipantList(
   return next;
 }
 
-/**
- * The participants without their scores. It shares its listener with
- * `useParticipants` and reads no marks.
- */
 export function useParticipantsList() {
   const queryClient = useQueryClient();
   const reportListenerError = useReportListenerError();

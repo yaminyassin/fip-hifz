@@ -28,8 +28,6 @@ export {
   type RawJuryEvaluationInputsDoc,
 };
 
-// Kept while the app runs, so that coming back to a page does not decode and
-// score everything again.
 const scoringStores = new WeakMap<QueryClient, Map<string, IncrementalScoringStore>>();
 
 function storeFor(queryClient: QueryClient, eventId: string): IncrementalScoringStore {
@@ -89,12 +87,9 @@ export const useParticipants = () => {
     store: IncrementalScoringStore,
     config: EventEvaluationConfigV2 | null
   ) => {
-    // Without the config there is nothing to score by yet.
     if (!config) return;
     store.setConfig(config);
     const scored = await store.compute();
-    // The component may be gone by now. The result is still good, unless the
-    // event was left.
     if (scored !== null && isStoreActive(queryClient, eventId, store)) {
       queryClient.setQueryData(liveQueries.participants(eventId).queryKey, scored);
     }
@@ -199,8 +194,6 @@ export const useParticipants = () => {
     }
   );
 
-  // Config just became ready (after prewarm) or published rules changed: same
-  // documents, fresh scores.
   useEffect(() => {
     if (currentEvent) publishOnConfigChange(currentEvent, evaluationConfig);
   }, [currentEvent, evaluationConfig]);

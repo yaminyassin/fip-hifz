@@ -43,7 +43,6 @@ const QuranPageContent = () => {
 
   const { activeQuestion } = participant;
   const assignedQuestions = participant.assignedQuestions ?? [];
-  // 1-based; 0 when the active page is not one of the assigned ones.
   const questionNumber = assignedQuestions.indexOf(activeQuestion) + 1;
 
   if (!activeQuestion) {
@@ -123,11 +122,6 @@ const QuranPageContent = () => {
   );
 };
 
-/**
- * Above the content, which returns early while loading or without a
- * participant: a listener that dies before its first answer looks exactly like
- * that.
- */
 const QuranPage = () => (
   <>
     <LiveUpdatesBanner variant="audience" />

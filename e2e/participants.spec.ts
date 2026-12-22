@@ -10,8 +10,6 @@ test.describe("/participants", () => {
   });
 
   test("renders seeded participants from Firestore", async ({ page }) => {
-    // The ranking on the same page repeats the names, so look in the tables
-    // only.
     const tables = page.getByRole("table");
     await expect(tables.first()).toBeVisible();
 

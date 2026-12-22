@@ -10,9 +10,6 @@ const ToastProvider = ToastPrimitives.Provider
 const ToastViewport = ({ className, ...props }: React.ComponentProps<typeof ToastPrimitives.Viewport>) => (
     <ToastPrimitives.Viewport
         className={cn(
-            // Bottom left: errors stay until dismissed (src/lib/notify.ts), so
-            // they must not cover the buttons of a centred form or a dialog,
-            // the admin panel, or the Quran button of the jury page.
             "fixed bottom-0 left-0 z-100 flex max-h-screen w-full flex-col-reverse p-4 sm:max-w-[420px]",
             className
         )}

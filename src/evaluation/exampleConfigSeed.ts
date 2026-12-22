@@ -10,12 +10,6 @@ import type {
   ScoredInputDefinition,
 } from "./types";
 
-/**
- * An example with weights, a section cap, a void rule, added and subtracted
- * points, and a bonus. It is for the demo event and the provisioning script;
- * the app never falls back to it.
- */
-
 export const EXAMPLE_CONFIG_VERSION = "demo-2026-seed-v1";
 
 export const counterInput = (
@@ -156,7 +150,6 @@ const category = (
   assetRef: `categories/${id}.png`,
 });
 
-/** From docs/migrations/phase-1-greenfield.md, section 5. */
 const categories: Record<string, EventCategoryDefinition> = {
   CAT_A: category("CAT_A", 1, [
     [3, 51],
@@ -175,9 +168,7 @@ const categories: Record<string, EventCategoryDefinition> = {
 
 const scoringSection = {
   baseScorePerQuestion: 100,
-  // Headroom above 100 for the `add` question type (presentation, cap 5).
   questionBounds: { min: 0, max: 105 },
-  // Headroom above questionBounds.max for the additive overall bonus (cap 5).
   finalBounds: { min: 0, max: 110 },
   missingQuestionPolicy: "incompleteEvaluation" as const,
   outputDecimals: 2 as const,
@@ -194,7 +185,6 @@ async function computeExampleScoringFingerprint(): Promise<string> {
   });
 }
 
-/** `provisionedAt` is not part of the hashes. */
 export async function buildExampleEvaluationConfig(
   provisionedAt: Timestamp
 ): Promise<EventEvaluationConfigV2> {

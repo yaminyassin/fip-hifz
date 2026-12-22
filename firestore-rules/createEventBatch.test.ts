@@ -87,7 +87,6 @@ describe("createEvent's atomic batch", () => {
   });
 
   it("writes an evaluation_draft for an event that does not exist yet", async () => {
-    // The draft rule reads the freeze flag of an event that may not exist yet.
     const client = await db();
     await assertSucceeds(
       (async () => {
@@ -113,7 +112,7 @@ describe("createEvent's atomic batch", () => {
     });
     batch.set(
       doc(client, "events", "bad-event", "app_config", "evaluation"),
-      { ...payload.config, categories: {} } // no categories
+      { ...payload.config, categories: {} }
     );
 
     await expect(batch.commit()).rejects.toThrow();

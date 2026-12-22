@@ -3,12 +3,10 @@ import type { ParticipantWithScores } from "@/hooks/useParticipants";
 
 type Scored = Pick<ParticipantWithScores, "juryIds" | "juryResults">;
 
-/** `finalScore` is -1 for a participant who is not ranked (yet); 0 is a score. */
 export function isRanked({ finalScore }: Pick<ParticipantWithScores, "finalScore">): boolean {
   return finalScore >= 0;
 }
 
-/** Best score first, participants without a score last. */
 export function compareByScoreDescending(
   a: Pick<ParticipantWithScores, "finalScore">,
   b: Pick<ParticipantWithScores, "finalScore">
@@ -16,9 +14,6 @@ export function compareByScoreDescending(
   return b.finalScore - a.finalScore;
 }
 
-/**
- * The average impact per question of each section, over the juries that count.
- */
 export function averageSectionImpacts(
   config: EventEvaluationConfigV2,
   participants: readonly Scored[]
@@ -46,11 +41,6 @@ export function averageAdjustmentTotal({ juryIds, juryResults }: Scored): number
   return total / juryIds.length;
 }
 
-/**
- * How many juries a participant's score should come from: the ones that are
- * active, and the ones that scored and have logged out since. 0 when no jury is
- * active, because then nothing is known.
- */
 export function countExpectedJuries(
   { juryIds }: Pick<Scored, "juryIds">,
   activeJuryIds: readonly string[]
@@ -58,7 +48,6 @@ export function countExpectedJuries(
   return activeJuryIds.length === 0 ? 0 : new Set([...activeJuryIds, ...juryIds]).size;
 }
 
-/** What an average impact means in one section: the points kept out of its cap. */
 export function sectionAchievement(section: QuestionTypeDefinition, impact: number) {
   const isDeduction = section.operation === "subtract";
   const cap = isDeduction ? section.perSectionDeductionCap : section.perSectionAdditionCap;

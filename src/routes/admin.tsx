@@ -10,9 +10,6 @@ import { Button } from "@/components/shadcn/button";
 import { LazyBoundary } from "@/components/ui/LazyBoundary";
 import { createLazyChunk, scheduleIdlePreload } from "@/lib/lazyChunk";
 
-// Non-default admin tabs load on demand so opening /admin only fetches the
-// Control Panel, then warm in the background when idle so they stay available
-// if connectivity drops later.
 const participantManagementChunk = createLazyChunk(() =>
   import("@/components/ui/ParticipantManagement").then((m) => ({
     default: m.ParticipantManagement,

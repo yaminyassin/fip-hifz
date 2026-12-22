@@ -37,7 +37,6 @@ function PrewarmActiveParticipant() {
   return null;
 }
 
-// Outside the board, which has a loading state of its own.
 const RouteComponent = () => {
   const { evaluationConfigStatus } = useEvent();
   return (

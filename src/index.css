@@ -160,7 +160,6 @@
 }
 
 @layer base {
-  /* Tailwind's own default is the text color. */
   *,
   ::after,
   ::before,

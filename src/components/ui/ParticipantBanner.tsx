@@ -2,7 +2,6 @@ import { Card } from "../shadcn/card";
 import { useActiveParticipant } from "@/hooks/useActiveParticipant";
 import { useTranslation } from "react-i18next";
 
-/** Splits a name over two styles; the first half gets the odd word. */
 function splitName(fullName: string): [string, string] {
   const words = fullName.trim().split(" ");
   const middle = Math.ceil(words.length / 2);

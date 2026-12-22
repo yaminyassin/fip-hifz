@@ -15,14 +15,12 @@ const testEnv = {
 
 export default defineConfig({
   testDir: "./e2e",
-  // Safe because no two tests share data: see e2e/worker.ts.
   fullyParallel: true,
   workers: WORKERS,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["html"], ["github"]] : "html",
   use: {
-    // A trace has the screenshots, the DOM and the network requests in it.
     trace: "retain-on-failure",
   },
   projects: [

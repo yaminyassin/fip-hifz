@@ -8,17 +8,7 @@ import type {
   QuestionTypeDefinition,
 } from "@/evaluation/types";
 
-/**
- * The state transitions of the config editor. Derived fields are never typed:
- * `order`, `inputCount`, `questionCount` and `questionSlots[].questionNumber`
- * are recomputed on every change, so they cannot drift.
- */
-
 let idCounter = 0;
-/**
- * An id is stable and a label is not, so a new row's id does not come from its
- * label.
- */
 function freshId(prefix: string): string {
   idCounter += 1;
   return `${prefix}_${idCounter}`;
@@ -236,8 +226,6 @@ export function editorReducer(
     case "setCategoryQuestionCount": {
       const category = draft.categories[action.categoryId];
       if (!category) return draft;
-      // Not validation, which comes later: NaN or a negative number would break
-      // the slots before that.
       const count = Math.max(1, Math.min(50, Math.floor(action.count) || 1));
       const slots = [...category.questionSlots];
       while (slots.length < count) slots.push(newSlot(slots.length + 1));
@@ -313,8 +301,6 @@ export function editorReducer(
     case "setQuestionTypeOperation": {
       const qt = draft.questionTypes[action.questionTypeId];
       if (!qt) return draft;
-      // The name of the cap field depends on the operation, and the validator
-      // rejects the other one.
       const cap =
         qt.operation === "subtract"
           ? qt.perSectionDeductionCap
@@ -540,10 +526,6 @@ export function editorReducer(
   }
 }
 
-/**
- * A `scored` input has a perInputWeight and an `informational` one must not:
- * the validator rejects unknown keys.
- */
 function applyInputPatch(
   input: EvaluationInputDefinition,
   patch: Partial<EvaluationInputDefinition> & { perInputWeight?: number }

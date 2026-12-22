@@ -132,7 +132,6 @@ async function planEvent(db: Firestore, eventId: string): Promise<EventPlan> {
     };
   }
 
-  // Not part of the hashes, so the original can stay.
   const restamped = await stampDraft(
     draftFromConfig(stored),
     stored.provisionedAt as unknown as Timestamp
@@ -220,7 +219,6 @@ async function applyPlan(
   }
 }
 
-/** Proves the event loads through the real fail-closed loader afterwards. */
 async function verifyEvent(db: Firestore, eventId: string): Promise<string | null> {
   const eventSnapshot = await db.doc(`events/${eventId}`).get();
   const result = await loadEvaluationConfig(eventId, {

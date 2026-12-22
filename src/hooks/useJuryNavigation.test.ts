@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-// useJuryNavigation imports the Firebase app, which the tested function does
-// not need.
 vi.mock("@/lib/firebase", () => ({ firestore: {} }));
 
 import { findUnscoredQuestions } from "./useJuryNavigation";
@@ -17,17 +15,12 @@ const scored: QuestionValueMap = {
   delivery: { z: 2 },
 };
 
-/**
- * A jury with a gap is left out of the average without any error, so a wrong
- * "nothing is missing" here changes the ranking.
- */
 describe("findUnscoredQuestions", () => {
   it("reports nothing when every question in the category has a score", () => {
     expect(findUnscoredQuestions(3, { 1: scored, 2: scored, 3: scored })).toEqual([]);
   });
 
   it("counts an all-zero score as SCORED", () => {
-    // Zeros given on purpose are a score.
     expect(findUnscoredQuestions(3, { 1: allZeros, 2: allZeros, 3: allZeros })).toEqual([]);
   });
 
@@ -44,7 +37,6 @@ describe("findUnscoredQuestions", () => {
   });
 
   it("honours `alsoScored` for the question just saved but not yet in the snapshot", () => {
-    // The question that Finish has just saved is not in the stored scores yet.
     expect(findUnscoredQuestions(3, { 1: scored, 2: scored }, [3])).toEqual([]);
   });
 
@@ -57,7 +49,6 @@ describe("findUnscoredQuestions", () => {
   });
 
   it("treats an explicitly null or undefined entry as missing", () => {
-    // A key without a document is not a score.
     expect(
       findUnscoredQuestions(2, { 1: scored, 2: undefined } as Record<number, unknown>)
     ).toEqual([2]);

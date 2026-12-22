@@ -34,12 +34,9 @@ export function semanticProjection(
 
 export type ConfigChangeKind =
   | "none"
-  /** Labels/assets only. Existing scores stay valid; republish freely. */
   | "cosmetic"
-  /** Weights, caps, bounds, rules, slots. Existing scores become stale. */
   | "semantic";
 
-/** Compares the hashes, so both configs have to be stamped first. */
 export function classifyConfigChange(
   published: Pick<EventEvaluationConfigV2, "contentHash" | "scoringFingerprint">,
   candidate: Pick<EventEvaluationConfigV2, "contentHash" | "scoringFingerprint">

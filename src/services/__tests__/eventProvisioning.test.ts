@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 
-// The functions under test do not need it.
 vi.mock("@/lib/firebase", () => ({ firestore: {} }));
 
 import { buildExampleEvaluationConfig } from "@/evaluation/exampleConfigSeed";

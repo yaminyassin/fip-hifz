@@ -1,13 +1,11 @@
 name: CI
 
 on:
-  # Pushes to main are checked by the deploy workflow, which calls this one.
   push:
     branches: ["feature/**"]
   pull_request:
   workflow_call:
 
-# A new push to a pull request makes the run for the previous one pointless.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -28,7 +26,6 @@ jobs:
           distribution: temurin
           java-version: "25"
 
-      # Both are fixed by the versions in the lockfile.
       - uses: actions/cache@v6
         with:
           path: |
@@ -40,10 +37,6 @@ jobs:
 
       - run: npx playwright install --with-deps --only-shell chromium
 
-      # The same command as on a developer's machine: lint and type-check, unit
-      # tests, the real firestore.rules against every write payload the app
-      # makes, and the browser tests against the production build and ruleset.
-      # All run at the same time, and all run to the end when one fails.
       - run: npm run validate
 
       - uses: actions/upload-artifact@v7

@@ -9,7 +9,6 @@ import { buildExampleEvaluationConfig } from "../exampleConfigSeed";
 
 describe("config content hash", () => {
   it("preserves an own __proto__ record key instead of dropping it from the hash", () => {
-    // JSON.parse creates an OWN "__proto__" data property (not the setter).
     const withProto = JSON.parse('{"categories":{"__proto__":{"id":"x"}}}');
     const without = { categories: {} };
     expect(canonicalStringify(withProto)).toContain("__proto__");

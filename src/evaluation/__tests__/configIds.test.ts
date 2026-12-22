@@ -155,7 +155,6 @@ describe("published ids are frozen", () => {
     const { draft: published } = normalizeGeneratedIds(buildPortoDraft());
     const publishedIds = collectConfigIds(published);
 
-    // Scores refer to a published id, so it must not follow the label.
     const renamed = apply(published, {
       type: "setCategoryLabel",
       categoryId: "juz_30",

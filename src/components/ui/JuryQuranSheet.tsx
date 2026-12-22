@@ -23,8 +23,6 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
   const questionNumber =
     activeQuestionIndex >= 0 ? activeQuestionIndex + 1 : undefined;
 
-  // Without a page there is nothing to show, and the next page should not open
-  // the sheet by itself.
   if (isOpen && !pageNumber) setIsOpen(false);
 
   useEffect(() => {

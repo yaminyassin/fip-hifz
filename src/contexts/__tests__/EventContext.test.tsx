@@ -15,8 +15,6 @@ interface RenderSnapshot {
 describe("switching events", () => {
   let snapshots: RenderSnapshot[];
 
-  // Recorded while rendering, not in an effect: this is what every single frame
-  // would have painted.
   function Consumer() {
     const { currentEvent, evaluationConfigStatus, evaluationConfig } = useEvent();
     snapshots.push({
@@ -42,7 +40,6 @@ describe("switching events", () => {
 
   it("never shows the new event with the previous event's config", async () => {
     vi.mocked(subscribeToEvaluationConfig).mockImplementation((eventId, { onResult }) => {
-      // event-b never loads, which keeps the frames after the switch in view.
       if (eventId === "event-a") {
         void Promise.resolve().then(() =>
           onResult({

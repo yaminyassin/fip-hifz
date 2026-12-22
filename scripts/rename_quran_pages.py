@@ -64,7 +64,7 @@ def scan_and_rename_quran_pages(folder_path: str, dry_run: bool = False) -> None
     print("Using two-step renaming process to avoid conflicts...")
     print("\nStep 1: Renaming files to temporary names...")
     
-    temp_mappings: List[Tuple[Path, Path, int]] = []  # (temp_path, original_path, new_page_number)
+    temp_mappings: List[Tuple[Path, Path, int]] = []
     failed_step1 = []
     
     for page_number, file_path in png_files:
@@ -104,7 +104,6 @@ def scan_and_rename_quran_pages(folder_path: str, dry_run: bool = False) -> None
     
     print(f"\nStep 2 completed: {success_count} files successfully renamed to final names.")
     
-    # Handle any failures in step 2 by reverting to original names
     if failed_step2:
         print(f"\nStep 2 failures: {len(failed_step2)} files could not be renamed to final names.")
         print("Reverting failed files to original names...")

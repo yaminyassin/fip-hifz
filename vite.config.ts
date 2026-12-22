@@ -6,10 +6,6 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
 const GENERATED_FILES = ["src/routeTree.gen.ts"];
 
-// https://viteplus.dev/config/
-//
-// The rules tests have a config of their own, vitest.rules.config.ts, because
-// they need a Firestore emulator.
 export default defineConfig(({ command }) => ({
   // The router plugin must come before the React plugin, which also runs the
   // React Compiler (Oxc's Rust port): it memoizes components and hooks at build
@@ -33,8 +29,6 @@ export default defineConfig(({ command }) => ({
   build: {
     rolldownOptions: {
       output: {
-        // Libraries in chunks of their own stay cached when only the app
-        // changes.
         codeSplitting: {
           groups: [
             { name: "firebase", test: /node_modules\/@?firebase\/(?!analytics|installations)/ },
@@ -48,8 +42,6 @@ export default defineConfig(({ command }) => ({
   },
   run: {
     tasks: {
-      // `npm run validate`: every check, at the same time. Nothing is cached, so
-      // a pass always means that everything has really just run.
       "validate:all": {
         command: "echo All checks passed",
         dependsOn: ["check", "test:unit", "test:rules:emulator", "test:e2e:emulator"],
@@ -58,8 +50,6 @@ export default defineConfig(({ command }) => ({
     },
   },
   test: {
-    // "node" has no DOM, so logic that reaches for one fails; "dom" is for
-    // components.
     projects: [
       {
         extends: true,
@@ -101,15 +91,12 @@ export default defineConfig(({ command }) => ({
         "error",
         {
           allowConstantExport: true,
-          // A context's hook lives next to its provider.
           allowExportNames: ["useAuth", "useEvent"],
         },
       ],
     },
     overrides: [
       {
-        // Route files export a `Route`, which the router plugin hot-reloads
-        // itself; shadcn/ui files export their variants next to the component.
         files: ["src/routes/**", "src/components/shadcn/**"],
         rules: { "react/only-export-components": "off" },
       },

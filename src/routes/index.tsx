@@ -34,7 +34,6 @@ interface BentoItem {
   description: string;
   icon: LucideIcon;
   className: string;
-  /** Tiles without a page yet are shown, but lead nowhere. */
   to?: "/big-screen" | "/randomizer" | "/jury" | "/participants" | "/admin" | "/quran-page";
 }
 
@@ -69,7 +68,6 @@ function Home() {
   const { event } = Route.useSearch();
   const { isEventAuthenticated, logout } = useAuth();
 
-  // The event whose dashboard is shown; without one, an event is selected first.
   const eventId = event && isEventAuthenticated(event) ? event : null;
 
   const handleLogout = (loggedOutEvent: string) => {

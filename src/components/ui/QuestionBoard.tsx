@@ -3,10 +3,6 @@ import { useTranslation } from "react-i18next";
 import backgroundImage from "@/assets/randomizer/background.webp";
 import { ParticipantBanner } from "@/components/ui/ParticipantBanner";
 
-/**
- * Writes to the text node directly: a React render per card and tick is too
- * much.
- */
 function RollingNumber() {
   const spanRef = useRef<HTMLSpanElement>(null);
 
@@ -43,9 +39,7 @@ function QuestionCard({ questionNumber, page }: { questionNumber: number; page: 
 
 interface QuestionBoardProps {
   categoryId: string;
-  /** The category's artwork, if the event has any. */
   assetRef: string | undefined;
-  /** The page of every question; 0 while it is not drawn. */
   pages: readonly number[];
 }
 
@@ -104,7 +98,6 @@ export function QuestionBoardLayout({
   children,
 }: {
   isLoading: boolean;
-  /** Shown above the participant banner. */
   notice?: ReactNode;
   children: ReactNode;
 }) {

@@ -28,10 +28,8 @@ export function Login() {
       await login(event, password);
       return event;
     },
-    // A wrong access code does not become right by trying it again.
     retry: false,
     onSuccess: (event) => void navigate({ to: "/", search: { event } }),
-    // For the console only: Firestore's message would mean nothing on screen.
     onError: (error) => console.error("Event login failed:", error),
   });
 

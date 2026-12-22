@@ -28,16 +28,10 @@ import {
 afterAll(teardownTestEnv);
 beforeEach(clearData);
 
-/**
- * The payloads the app really writes: a rule that is too strict fails here
- * instead of in production.
- */
-
 describe("participants — real app payloads", () => {
   it("accepts createParticipant()'s payload", async () => {
     await seedEvent();
     const client = await db();
-    // src/services/participants.ts createParticipant
     await assertSucceeds(
       setDoc(doc(client, "events", EVENT_ID, "participants", "new-person"), {
         ...participantDoc,
@@ -61,19 +55,14 @@ describe("participants — real app payloads", () => {
     });
     const client = await db();
     const ref = doc(client, "events", EVENT_ID, "participants", "legacy-person");
-    // ParticipantStatusTable.tsx: {isActive, isDone}
     await assertSucceeds(updateDoc(ref, { isActive: true, isDone: false }));
-    // questionDraw.ts assignQuestions
     await assertSucceeds(
       updateDoc(ref, { assignedQuestions: [10, 20], activeQuestion: 10 })
     );
-    // participants.ts updateActiveQuestion
     await assertSucceeds(
       updateDoc(ref, { activeQuestion: 20, updatedAt: serverTimestamp() })
     );
-    // evaluationScores.ts writeEvaluationDocument's participant stamp
     await assertSucceeds(updateDoc(ref, { evaluationStarted: true }));
-    // participants.ts resetAllParticipantStatuses
     await assertSucceeds(updateDoc(ref, { isDone: false }));
   });
 
@@ -158,12 +147,10 @@ describe("jury — real app payloads", () => {
   it("accepts addJury()'s addDoc-without-id followed by the id write-back", async () => {
     await seedEvent();
     const client = await db();
-    // src/services/jury.ts addJury: addDoc with no `id` field...
     const ref = await addDoc(
       collection(client, "events", EVENT_ID, "jury"),
       juryDoc
     );
-    // ...then updateDoc({ id: docRef.id })
     await assertSucceeds(updateDoc(ref, { id: ref.id }));
   });
 

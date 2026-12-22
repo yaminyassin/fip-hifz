@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { Timestamp } from "firebase/firestore";
 import { buildExampleEvaluationConfig } from "../exampleConfigSeed";
 
-// From docs/migrations/phase-1-greenfield.md, section 5.
 const EXPECTED_RANGES: Record<string, [number, number][]> = {
   CAT_A: [
     [3, 51],

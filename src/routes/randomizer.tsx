@@ -79,7 +79,6 @@ function QuestionDraw({
   category: EventCategoryDefinition;
 }) {
   const { t } = useTranslation();
-  // What is on show during the draw; afterwards the assigned pages are.
   const [drawnPages, setDrawnPages] = useState<readonly number[]>([]);
 
   const draw = useMutation({
@@ -153,7 +152,6 @@ function Randomizer() {
       {!participant || !currentEvent ? (
         <QuestionBoardMessage>{t("randomizer.noParticipant")}</QuestionBoardMessage>
       ) : category ? (
-        // Keyed: another participant has a draw of their own.
         <QuestionDraw
           key={participant.id}
           eventId={currentEvent}

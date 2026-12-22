@@ -56,10 +56,6 @@ export type PreflightResult =
   | { ok: true; config: EventEvaluationConfigV2 }
   | { ok: false; reason: string; errors: string[] };
 
-/**
- * Puts the stamped config through the app's own loader, with readers from
- * memory.
- */
 export async function preflight(
   eventId: string,
   draft: ConfigDraft,
@@ -93,7 +89,6 @@ export async function preflight(
   });
 
   if (loaded.status !== "ready") {
-    // A bug in this module, not in the organizer's input.
     return {
       ok: false,
       reason: "the configuration would not load after publishing",
@@ -126,7 +121,6 @@ export async function createEvent(
     );
   }
 
-  // Nothing is published yet, so every generated id may change.
   const { draft: named } = normalizeGeneratedIds(params.draft);
 
   const checked = await preflight(params.eventId, named, provisionedAt);
@@ -176,11 +170,8 @@ export async function countEvaluationDocs(
 
 export type EditGuardVerdict =
   | { kind: "none" }
-  /** Safe to publish: no scores exist yet, or the edit is cosmetic. */
   | { kind: "allow"; reason: string }
-  /** Publishing invalidates existing scores. Needs explicit acknowledgement. */
   | { kind: "requireRescore"; affectedDocuments: number; reason: string }
-  /** Refused outright — publishing would corrupt or strand live data. */
   | { kind: "block"; reason: string };
 
 export interface EditGuardInput {
@@ -191,10 +182,6 @@ export interface EditGuardInput {
   evaluationDocumentCount: number;
 }
 
-/**
- * Decides whether a changed config may be published. Changed rules invalidate
- * every recorded score; changed labels do not, see configSemantics.ts.
- */
 export function evaluateEditGuard(input: EditGuardInput): EditGuardVerdict {
   const change: ConfigChangeKind = classifyConfigChange(
     input.published,
@@ -202,7 +189,6 @@ export function evaluateEditGuard(input: EditGuardInput): EditGuardVerdict {
   );
   if (change === "none") return { kind: "none" };
 
-  // These would strand participants, whether there are scores or not.
   for (const categoryId of input.categoriesInUse) {
     if (!(categoryId in input.candidate.categories)) {
       return {
@@ -264,7 +250,6 @@ export async function publishRevision(
   expectedContentHash: string,
   db: Firestore = firestore,
   provisionedAt: Timestamp = Timestamp.now(),
-  /** Scores refer to these ids, so they are never renamed. */
   publishedIds: ReadonlySet<string> = new Set()
 ): Promise<EventEvaluationConfigV2> {
   const { draft: named } = normalizeGeneratedIds(draft, publishedIds);

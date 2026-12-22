@@ -81,7 +81,6 @@ function sortParticipants(
     if (key === "bonus") {
       return (averageAdjustmentTotal(a) - averageAdjustmentTotal(b)) * direction;
     }
-    // Whatever the direction, participants without a score come last.
     if (isRanked(a) !== isRanked(b)) return isRanked(a) ? -1 : 1;
     return -compareByScoreDescending(a, b) * direction;
   });
@@ -167,7 +166,6 @@ function ParticipantsRoute() {
       });
     },
     onError: (error) => {
-      // Nothing was downloaded, which the closed dialog does not tell.
       console.error("Error exporting to Excel:", error);
       notifyError({
         key: NOTIFY_KEYS.exportParticipants,
