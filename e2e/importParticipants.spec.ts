@@ -153,14 +153,15 @@ test("participant importer is dry-run by default, writes canonical documents ato
     ]);
 
     const beforeDryRun = await participantIds();
-    const legacyResult = await runImporterCli(
-      path.resolve(process.cwd(), "scripts/participants.csv")
-    );
-    expect(legacyResult.exitCode).toBe(1);
-    expect(legacyResult.stdout).toContain("outcome: blocked");
-    expect(legacyResult.stdout).toContain("AGE ON EVENT must be a positive integer");
-    expect(legacyResult.stdout).toContain("country must exactly match a recognized shared country");
-    expect(legacyResult.stdout).toContain("CATEGORY must exactly match");
+    const unusableCsv = await writeParticipantCsv(directory, "unusable.csv", [
+      participantRow("Import Amina", "Rahman", "0", "", "Unknown category", "S1"),
+    ]);
+    const unusableResult = await runImporterCli(unusableCsv);
+    expect(unusableResult.exitCode).toBe(1);
+    expect(unusableResult.stdout).toContain("outcome: blocked");
+    expect(unusableResult.stdout).toContain("AGE ON EVENT must be a positive integer");
+    expect(unusableResult.stdout).toContain("country must exactly match a recognized shared country");
+    expect(unusableResult.stdout).toContain("CATEGORY must exactly match");
     expect(await participantIds()).toEqual(beforeDryRun);
 
     const dryRunResult = await runImporterCli(validCsv);

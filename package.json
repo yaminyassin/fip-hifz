@@ -2,13 +2,13 @@
   "name": "fip-hifz",
   "private": true,
   "version": "0.0.0",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
   "scripts": {
     "insert-participants": "vpx scripts/import-participants.mts",
-    "get-quran-images": "export GOOGLE_APPLICATION_CREDENTIALS=google-services-key.json && python scripts/get_quran_images.py",
     "dev": "vp dev",
     "build": "vp check && vp build",
     "check": "vp check",

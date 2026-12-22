@@ -9,9 +9,9 @@ import type {
 } from "./types";
 
 /**
- * The `jury-first-v2` scorer, see docs/migrations/phase-1-evaluation-model.md,
- * section 2. Floating-point results depend on the order of the operations:
- * sections and inputs go by `order`, questions by number, juries by id.
+ * The `jury-first-v2` scorer, see "Scoring" in docs/architecture.md.
+ * Floating-point results depend on the order of the operations: sections and
+ * inputs go by `order`, questions by number, juries by id.
  */
 
 export type QuestionValueMap = Readonly<

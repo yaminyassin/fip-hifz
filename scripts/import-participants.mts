@@ -25,7 +25,6 @@ import {
   participantIdValidationError,
 } from "../src/lib/participantId";
 
-const DEFAULT_FILE = fileURLToPath(new URL("./participants.csv", import.meta.url));
 const MAX_ATOMIC_WRITES = 500;
 const MAX_FIRESTORE_DOCUMENT_BYTES = 1_048_576;
 const MAX_FIRESTORE_STRING_BYTES = 1_048_487;
@@ -195,7 +194,7 @@ export function parseCliArgs(
   const usingEmulator = options.usingEmulator ?? Boolean(process.env.FIRESTORE_EMULATOR_HOST);
   const seen = new Set<string>();
   let event: string | undefined;
-  let file = DEFAULT_FILE;
+  let file: string | undefined;
   let project = defaultProjectId(usingEmulator);
   let apply = false;
 
@@ -234,6 +233,9 @@ export function parseCliArgs(
     throw new Error("Missing required argument: --event <eventId>");
   }
   validateEventId(event);
+  if (!file) {
+    throw new Error("Missing required argument: --file <path>");
+  }
   if (!project) {
     throw new Error(
       "Missing project ID: pass --project or set GCLOUD_PROJECT/GOOGLE_CLOUD_PROJECT/VITE_FIREBASE_PROJECT_ID"
@@ -1144,9 +1146,10 @@ export function argumentFailureReport(
 ): ImportReport {
   const cwd = options.cwd ?? process.cwd();
   const usingEmulator = options.usingEmulator ?? Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+  const file = argumentValue(argv, "--file");
   const report = emptyReport({
     event: argumentValue(argv, "--event") ?? "not provided",
-    file: path.resolve(cwd, argumentValue(argv, "--file") ?? DEFAULT_FILE),
+    file: file ? path.resolve(cwd, file) : "not provided",
     project: argumentValue(argv, "--project") ?? defaultProjectId(usingEmulator) ?? "not provided",
     apply: argv.includes("--apply"),
   });

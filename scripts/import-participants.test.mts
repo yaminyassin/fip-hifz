@@ -92,13 +92,16 @@ function verifiedFirestore(getAll = vi.fn()) {
 }
 
 describe("participant importer arguments", () => {
-  test("requires an event, defaults to dry-run, and resolves the default file", () => {
+  test("requires an event and a file, and defaults to dry-run", () => {
     expect(() => parseCliArgs([], { usingEmulator: true })).toThrow(
-      "Missing required argument"
+      "Missing required argument: --event"
+    );
+    expect(() => parseCliArgs(["--event", "demo-2026"], { usingEmulator: true })).toThrow(
+      "Missing required argument: --file"
     );
 
     const args = parseCliArgs(
-      ["--event", "demo-2026", "--project", "demo-fip-hifz"],
+      ["--event", "demo-2026", "--file", "people.csv", "--project", "demo-fip-hifz"],
       {
         cwd: "/tmp/example",
         usingEmulator: true,
@@ -107,7 +110,7 @@ describe("participant importer arguments", () => {
     expect(args.apply).toBe(false);
     expect(args.event).toBe("demo-2026");
     expect(args.project).toBe("demo-fip-hifz");
-    expect(args.file.endsWith("scripts/participants.csv")).toBe(true);
+    expect(args.file).toBe("/tmp/example/people.csv");
   });
 
   test("requires --apply for writes and rejects ambiguous arguments", () => {
@@ -151,7 +154,9 @@ describe("participant importer arguments", () => {
 
   test("keeps the full Firestore byte budget for event IDs", () => {
     const eventId = "e".repeat(1_500);
-    expect(parseCliArgs(["--event", eventId], { usingEmulator: true }).event).toBe(eventId);
+    expect(
+      parseCliArgs(["--event", eventId, "--file", "people.csv"], { usingEmulator: true }).event
+    ).toBe(eventId);
     expect(() =>
       parseCliArgs(["--event", `${eventId}e`], { usingEmulator: true })
     ).toThrow("Invalid Firestore event document ID");
