@@ -160,7 +160,7 @@ describe("app_config/previous_questions", () => {
         updatedAt: serverTimestamp(),
       })
     );
-    // setPreviousQuestions
+    // Replacing the whole list
     await assertSucceeds(
       updateDoc(ref, {
         previous_questions: [5],

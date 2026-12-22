@@ -67,11 +67,6 @@ export function notifyError(options: NotifyOptions): void {
   show(options, "destructive", true);
 }
 
-/** Something is off, but the operation stands. */
-export function notifyWarning(options: NotifyOptions): void {
-  show(options, "warning", false);
-}
-
 export function notifySuccess(options: NotifyOptions): void {
   show(options, "success", false);
 }

@@ -2,7 +2,6 @@ import { firestore } from "@/lib/firebase";
 import {
   doc,
   updateDoc,
-  getDoc,
   setDoc,
   collection,
   deleteDoc,
@@ -25,18 +24,6 @@ export const updateJuryProgress = async (
     currentQuestion,
     hasFinishedEvaluating,
   });
-};
-
-export const getJuryMember = async (eventId: string, juryId: string): Promise<Jury | null> => {
-  const juryCollection = collection(firestore, getEventCollectionPath(eventId, "jury"));
-  const juryRef = doc(juryCollection, juryId);
-  const juryDoc = await getDoc(juryRef);
-
-  if (!juryDoc.exists()) {
-    return null;
-  }
-
-  return { id: juryDoc.id, ...juryDoc.data() } as Jury;
 };
 
 export const addJury = async (eventId: string, jury: Omit<Jury, "id">): Promise<string> => {

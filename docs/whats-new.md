@@ -249,8 +249,9 @@ production, use a Hosting preview channel:
 ## 8. Dependency and tooling update (December 2026)
 
 **Versions.** Every package is on its latest release: TypeScript 7, Tailwind
-CSS 4, Firebase 13, firebase-tools 16, date-fns 4, i18next 27, react-i18next 18,
-lucide-react 1, react-day-picker 10 and framer-motion 15 are the major ones.
+CSS 4, Firebase 13, firebase-tools 16, i18next 27, react-i18next 18
+and lucide-react 1 are the major ones. Packages and components that nothing used
+were removed.
 `xlsx` now comes from the SheetJS server, because the copy on npm is abandoned
 and has known vulnerabilities.
 

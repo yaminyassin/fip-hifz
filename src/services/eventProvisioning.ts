@@ -4,7 +4,6 @@ import {
   doc,
   getCountFromServer,
   getDoc,
-  getDocs,
   runTransaction,
   writeBatch,
   type Firestore,
@@ -320,34 +319,4 @@ export async function lockConfig(
 ): Promise<void> {
   const { updateDoc } = await import("firebase/firestore");
   await updateDoc(doc(db, "events", eventId), { configLocked: true });
-}
-
-/**
- * Deletes every mark of the event. Running it again completes a deletion that
- * was interrupted.
- */
-export async function resetEvaluation(
-  eventId: string,
-  db: Firestore = firestore
-): Promise<number> {
-  const FIRESTORE_BATCH_LIMIT = 500;
-  let deleted = 0;
-  for (const collectionName of [
-    EVALUATION_SCORES_COLLECTION,
-    JURY_EVALUATION_INPUTS_COLLECTION,
-  ]) {
-    const snapshot = await getDocs(
-      collection(db, getEventCollectionPath(eventId, collectionName))
-    );
-    const refs = snapshot.docs.map((d) => d.ref);
-    for (let start = 0; start < refs.length; start += FIRESTORE_BATCH_LIMIT) {
-      const batch = writeBatch(db);
-      for (const ref of refs.slice(start, start + FIRESTORE_BATCH_LIMIT)) {
-        batch.delete(ref);
-      }
-      await batch.commit();
-      deleted += Math.min(FIRESTORE_BATCH_LIMIT, refs.length - start);
-    }
-  }
-  return deleted;
 }

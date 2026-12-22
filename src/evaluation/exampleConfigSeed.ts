@@ -173,11 +173,6 @@ const categories: Record<string, EventCategoryDefinition> = {
   ]),
 };
 
-export const EXAMPLE_CATEGORY_QUESTION_COUNTS: Readonly<Record<string, number>> =
-  Object.fromEntries(
-    Object.entries(categories).map(([id, def]) => [id, def.questionCount])
-  );
-
 const scoringSection = {
   baseScorePerQuestion: 100,
   // Headroom above 100 for the `add` question type (presentation, cap 5).

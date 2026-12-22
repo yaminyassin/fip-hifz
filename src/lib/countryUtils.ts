@@ -106,15 +106,6 @@ export const getFlagForCountry = (countryName: string): string | null => {
     return null;
 };
 
-export const hasFlag = (countryName: string): boolean => {
-    return getFlagForCountry(countryName) !== null;
-};
-
 export const getAvailableCountries = (): Country[] => {
     return [...AVAILABLE_COUNTRIES].sort((a, b) => a.name.localeCompare(b.name));
 };
-
-export const normalizeCountryName = (countryName: string): string => {
-    if (!countryName) return "";
-    return countryName.trim().toLowerCase().replace(/\s+/g, "-");
-}; 
