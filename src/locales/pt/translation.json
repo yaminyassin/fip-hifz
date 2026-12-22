@@ -64,14 +64,7 @@
       "confirmTitle": "Continuar como {{name}}?",
       "confirmDescription": "As suas pontuações serão registadas para este membro do júri.",
       "chooseAgain": "Escolher novamente",
-      "continue": "Continuar para a avaliação",
-      "loggingIn": "A entrar...",
-      "error": {
-        "invalid": "Autenticação Falhou",
-        "invalidDesc": "Este membro do júri já não está disponível.",
-        "failed": "Erro",
-        "failedDesc": "Não foi possível entrar na página do júri. Tente novamente."
-      }
+      "continue": "Continuar para a avaliação"
     },
     "categories": {
       "hifz": "Hifz",
@@ -149,8 +142,6 @@
       "adjustmentSaveFailedDesc": "As pontuações ao nível do participante não foram guardadas no servidor. ({{reason}})",
       "loadFailedTitle": "Não foi possível carregar as pontuações",
       "loadFailedDesc": "Não foi possível ler as pontuações já guardadas para este participante, pelo que a avaliação está bloqueada para não as substituir. Tente novamente antes de continuar.",
-      "clearFailedTitle": "Pontuações anteriores não eliminadas",
-      "clearFailedDesc": "Não foi possível eliminar as pontuações da atribuição de questões anterior, pelo que podem continuar guardadas. ({{reason}})",
       "finishBlockedTitle": "Avaliação não concluída",
       "finishBlockedDesc": "A questão {{questions}} não tem pontuação guardada. Avalie-a antes de concluir, caso contrário a sua avaliação fica de fora da média deste participante.",
       "finishBlockedDesc_other": "As questões {{questions}} não têm pontuação guardada. Avalie-as antes de concluir, caso contrário a sua avaliação fica de fora da média deste participante.",

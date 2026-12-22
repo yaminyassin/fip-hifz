@@ -2,7 +2,7 @@ import * as xlsx from "xlsx";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { buildTrialWeightedConfig } from "@/evaluation/__tests__/fixtures";
 import type { JuryScoreResult } from "@/evaluation/scoringEngine";
-import type { ParticipantWithScores } from "@/hooks/useParticipants";
+import type { ParticipantWithScores } from "@/evaluation/participantScoring";
 
 vi.mock("@/lib/firebase", () => ({ firestore: {} }));
 
@@ -93,6 +93,40 @@ describe("participants export", () => {
       ["Only one", "-"],
     ]);
     expect(names).toEqual(["Summary", "Detailed Scores", "Second", "Statistics"]);
+  });
+
+  it("rounds the selected juries' score exactly as the ranking does", () => {
+    const { rows } = exportSheets({
+      participants: [participant("Amina", 85.59, { one: 87.21, two: 83.96 })],
+      onlyJuries: ["two", "one"],
+    });
+
+    expect(rows("Summary")[0]).toMatchObject({ "Final Score": "85.59 pts" });
+  });
+
+  it("reports a jury's adjustments as the one total they are stored as", () => {
+    const config = buildTrialWeightedConfig();
+    const { bonus } = config.participantAdjustments;
+    const amina = participant("Amina", 90, { one: 90 });
+    const { rows } = exportSheets({
+      config: {
+        ...config,
+        participantAdjustments: {
+          bonus,
+          manners: { ...bonus, id: "manners", label: { default: "Manners" }, order: 2 },
+        },
+      },
+      participants: [
+        {
+          ...amina,
+          juryResults: { one: { ...amina.juryResults.one, signedAdjustmentTotal: 2.5 } },
+        },
+      ],
+    });
+
+    const row = rows("Detailed Scores")[0];
+    expect(row).toMatchObject({ "Bonus + Manners": "2.50 pts" });
+    expect(row).not.toHaveProperty("Bonus");
   });
 
   it("does not rank a participant who is still being evaluated, with or without a jury filter", () => {

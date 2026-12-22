@@ -17,9 +17,8 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
   const [isOpen, setIsOpen] = useState(false);
 
   const pageNumber = participant?.activeQuestion || undefined;
-  const activeQuestionIndex = pageNumber
-    ? participant?.assignedQuestions.indexOf(pageNumber) ?? -1
-    : -1;
+  const assignedQuestions = participant?.assignedQuestions ?? [];
+  const activeQuestionIndex = pageNumber ? assignedQuestions.indexOf(pageNumber) : -1;
   const questionNumber =
     activeQuestionIndex >= 0 ? activeQuestionIndex + 1 : undefined;
 
@@ -77,7 +76,8 @@ export function JuryQuranSheet({ participant }: JuryQuranSheetProps) {
           <QuranViewer
             pageNumber={pageNumber}
             questionNumber={questionNumber}
-            hasAssignedQuestions={Boolean(participant?.assignedQuestions.length)}
+            hasAssignedQuestions={assignedQuestions.length > 0}
+            preloadPages={assignedQuestions}
           />
         </div>
       </aside>

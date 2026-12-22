@@ -1,61 +1,30 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { LiveUpdatesBanner } from "@/components/ui/LiveUpdatesBanner";
-import { useEvent } from "@/contexts/EventContext";
 import { useJuryMembers } from "@/hooks/useJuryMembers";
-import type { Jury } from "@/models/models";
-import {
-  authenticateJury,
-  setAuthenticatedJury,
-} from "@/services/juryAuth";
 
 interface JuryLoginProps {
-  onLoginSuccess: (jury: Jury) => void;
+  onLogin: (juryId: string) => void;
 }
 
-export const JuryLogin = ({ onLoginSuccess }: JuryLoginProps) => {
+export const JuryLogin = ({ onLogin }: JuryLoginProps) => {
   const { t } = useTranslation();
-  const { currentEvent } = useEvent();
   const { data: juryMembers = [], isLoading } = useJuryMembers();
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedJury, setSelectedJury] = useState<Jury | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedJury = juryMembers.find(({ id }) => id === selectedId);
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
   const filteredJuryMembers = juryMembers
     .filter((jury) => jury.name.toLocaleLowerCase().includes(normalizedQuery))
     .sort((left, right) => left.name.localeCompare(right.name));
 
-  const login = useMutation({
-    mutationFn: async ({ eventId, juryId }: { eventId: string; juryId: string }) => {
-      const jury = await authenticateJury(eventId, juryId);
-      if (jury) setAuthenticatedJury(eventId, jury.id);
-      return jury;
-    },
-    retry: false,
-    onSuccess: (jury) => {
-      if (jury) onLoginSuccess(jury);
-    },
-    onError: (error) => console.error("Authentication failed:", error),
-  });
-
-  const error = login.isError
-    ? t("jury.login.error.failedDesc")
-    : login.data === null
-      ? t("jury.login.error.invalidDesc")
-      : null;
-
-  const select = (jury: Jury | null) => {
-    setSelectedJury(jury);
-    login.reset();
-  };
-
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
-    select(null);
+    setSelectedId(null);
   };
 
   return (
@@ -92,7 +61,6 @@ export const JuryLogin = ({ onLoginSuccess }: JuryLoginProps) => {
               placeholder={t("jury.login.placeholder")}
               value={searchQuery}
               onChange={(event) => handleSearchChange(event.target.value)}
-              disabled={login.isPending}
               className="h-12 rounded-none border-2"
             />
           </div>
@@ -130,8 +98,7 @@ export const JuryLogin = ({ onLoginSuccess }: JuryLoginProps) => {
                     aria-label={t("jury.login.selectMember", {
                       name: jury.name,
                     })}
-                    onClick={() => select(jury)}
-                    disabled={login.isPending}
+                    onClick={() => setSelectedId(jury.id)}
                     className="shrink-0 rounded-none border-primary text-primary"
                   >
                     {t("jury.login.select")}
@@ -153,34 +120,20 @@ export const JuryLogin = ({ onLoginSuccess }: JuryLoginProps) => {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => select(null)}
-                  disabled={login.isPending}
+                  onClick={() => setSelectedId(null)}
                   className="h-11 rounded-none"
                 >
                   {t("jury.login.chooseAgain")}
                 </Button>
                 <Button
                   type="button"
-                  onClick={() => {
-                    if (currentEvent) {
-                      login.mutate({ eventId: currentEvent, juryId: selectedJury.id });
-                    }
-                  }}
-                  disabled={login.isPending}
+                  onClick={() => onLogin(selectedJury.id)}
                   className="h-11 rounded-none"
                 >
-                  {login.isPending
-                    ? t("jury.login.loggingIn")
-                    : t("jury.login.continue")}
+                  {t("jury.login.continue")}
                 </Button>
               </div>
             </div>
-          )}
-
-          {error && (
-            <p role="alert" className="text-sm font-medium text-destructive">
-              {error}
-            </p>
           )}
         </div>
       </section>

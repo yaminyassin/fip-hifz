@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/shadcn/button";
 import { LazyBoundary } from "@/components/ui/LazyBoundary";
 import { createLazyChunk, scheduleIdlePreload } from "@/lib/lazyChunk";
+import { listenAhead } from "@/lib/live";
+import { liveSources } from "@/services/liveSources";
 
 const participantManagementChunk = createLazyChunk(() =>
   import("@/components/ui/ParticipantManagement").then((m) => ({
@@ -45,6 +47,11 @@ const ADMIN_TAB_CHUNKS = [
 ];
 
 export const Route = createFileRoute("/admin")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => [
+    liveSources.participants(eventId),
+    liveSources.juryMembers(eventId),
+  ]),
   component: AdminPanel,
 });
 

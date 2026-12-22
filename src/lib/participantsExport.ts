@@ -1,7 +1,8 @@
 import type { WorkBook } from "xlsx";
 import { orderedEntries } from "@/evaluation/configHelpers";
+import { scoreParticipant } from "@/evaluation/scoringEngine";
 import type { EventEvaluationConfigV2 } from "@/evaluation/types";
-import type { ParticipantWithScores } from "@/hooks/useParticipants";
+import type { ParticipantWithScores } from "@/evaluation/participantScoring";
 import {
   averageAdjustmentTotal,
   averageSectionImpacts,
@@ -35,12 +36,13 @@ function restrictToJuries(
   if (!juryIds.every((id) => participant.juryResults[id])) {
     return { ...participant, finalScore: -1, juryResults: {}, juryIds: [] };
   }
-  const total = juryIds.reduce((sum, id) => sum + participant.juryResults[id].juryFinal, 0);
+  const juryResults = Object.fromEntries(juryIds.map((id) => [id, participant.juryResults[id]]));
+  const score = scoreParticipant(new Map(Object.entries(juryResults)));
   return {
     ...participant,
-    finalScore: participant.isDone ? total / juryIds.length : -1,
+    finalScore: participant.isDone && score.ok ? score.value : -1,
     juryIds: [...juryIds].sort(),
-    juryResults: Object.fromEntries(juryIds.map((id) => [id, participant.juryResults[id]])),
+    juryResults,
   };
 }
 
@@ -73,7 +75,10 @@ export function buildParticipantsWorkbook(xlsx: XlsxModule, options: Participant
     participant.juryIds.length < expectedJuries(participant);
 
   const sections = orderedEntries(config.questionTypes);
-  const adjustments = orderedEntries(config.participantAdjustments);
+  // A jury's result holds one total for all of its adjustments.
+  const adjustmentsLabel = orderedEntries(config.participantAdjustments)
+    .map(([, adjustment]) => adjustment.label.default)
+    .join(" + ");
 
   const workbook = xlsx.utils.book_new();
   const addSheet = (name: string, rows: Row[]) =>
@@ -112,9 +117,7 @@ export function buildParticipantsWorkbook(xlsx: XlsxModule, options: Participant
         row[`${section.label.default} Score`] = `${achieved.toFixed(2)}/${cap}`;
         row[`${section.label.default} %`] = `${percent.toFixed(2)}%`;
       }
-      for (const [, adjustment] of adjustments) {
-        row[adjustment.label.default] = points(averageAdjustmentTotal(participant));
-      }
+      if (adjustmentsLabel) row[adjustmentsLabel] = points(averageAdjustmentTotal(participant));
       row["Juries Counted"] = participant.juryIds.length;
       row["Juries Expected"] = expectedJuries(participant);
       return row;

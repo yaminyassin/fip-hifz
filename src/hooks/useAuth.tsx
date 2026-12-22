@@ -1,9 +1,8 @@
 import { createContext, use, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { readAuthenticatedEvents, storeAuthenticatedEvents } from "@/lib/eventIdentity";
+import { closeLive } from "@/lib/live";
 import { verifyEventPassword } from "@/services/eventAuth";
-import { cleanupEventListeners } from "./useFirestoreListener";
-import { clearScoringStores } from "./useParticipants";
 
 interface AuthContextType {
   login: (eventId: string, password: string) => Promise<void>;
@@ -30,8 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = (eventId: string) => {
-    cleanupEventListeners(queryClient, eventId);
-    clearScoringStores(queryClient, eventId);
+    closeLive(eventId);
     queryClient.removeQueries({
       predicate: (query) => query.queryKey.includes(eventId),
     });

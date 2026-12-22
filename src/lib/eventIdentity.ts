@@ -25,3 +25,14 @@ export function readAuthenticatedEvents(): ReadonlySet<string> {
 export function storeAuthenticatedEvents(events: ReadonlySet<string>): void {
   sessionStorage.setItem(AUTHENTICATED_EVENTS_KEY, JSON.stringify([...events]));
 }
+
+const jurySessionKey = (eventId: string) => `authenticatedJuryId:${eventId}`;
+
+export function readJurySession(eventId: string): string | null {
+  return sessionStorage.getItem(jurySessionKey(eventId));
+}
+
+export function storeJurySession(eventId: string, juryId: string | null): void {
+  if (juryId === null) sessionStorage.removeItem(jurySessionKey(eventId));
+  else sessionStorage.setItem(jurySessionKey(eventId), juryId);
+}

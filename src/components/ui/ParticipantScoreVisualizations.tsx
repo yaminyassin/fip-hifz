@@ -28,7 +28,7 @@ import {
 } from "@/components/shadcn/select";
 import { useEvent } from "@/contexts/EventContext";
 import { orderedEntries } from "@/evaluation/configHelpers";
-import type { ParticipantWithScores } from "@/hooks/useParticipants";
+import type { ParticipantWithScores } from "@/evaluation/participantScoring";
 import {
   averageAdjustmentTotal,
   averageSectionImpacts,

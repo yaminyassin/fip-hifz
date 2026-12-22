@@ -54,6 +54,14 @@ describe("example config: full config-driven scoring pipeline", () => {
     }
   });
 
+  it("never gives a participant the same page twice while the range has another", () => {
+    const slot = { questionNumber: 3, pageRange: { startPage: 10, endPage: 12 } };
+    for (let i = 0; i < 50; i++) {
+      expect(pickRandomPageFromSlot(slot, [10, 11, 12], [10, 12])).toBe(11);
+    }
+    expect([10, 11, 12]).toContain(pickRandomPageFromSlot(slot, [], [10, 11, 12]));
+  });
+
   it("jury input defaults are built from every questionType's inputs, at their min value", async () => {
     const config = await buildExampleEvaluationConfig(provisionedAt);
     const defaults = buildDefaultQuestionValues(config);
@@ -75,6 +83,18 @@ describe("example config: full config-driven scoring pipeline", () => {
 
     const mergedAdjustments = mergeAdjustmentValues(config, undefined);
     expect(mergedAdjustments.overall_bonus).toEqual({ bonus: 0 });
+  });
+
+  it("drops stored sections and inputs that the config does not have", async () => {
+    const config = await buildExampleEvaluationConfig(provisionedAt);
+    const merged = mergeQuestionValues(config, {
+      hifdh: { judge_correction: 2, removed_input: 4 },
+      removed_section: { anything: 1 },
+    });
+    expect(merged).toEqual({
+      ...buildDefaultQuestionValues(config),
+      hifdh: { judge_correction: 2, self_correction: 0, stuck: 0 },
+    });
   });
 
   it("scores a question via weights, a section cap, and the additive presentation section", async () => {

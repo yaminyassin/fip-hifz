@@ -10,13 +10,11 @@ import {
 } from "@/evaluation/configHelpers";
 import type { AdjustmentValueMap, QuestionValueMap } from "@/evaluation/scoringEngine";
 import {
-  clearEvaluationScores,
   loadJuryMarks,
   saveEvaluationScore,
   saveJuryEvaluationInputs,
   type JuryMarks,
 } from "@/services/evaluationScores";
-import { updateJuryProgress } from "@/services/jury";
 
 interface Participant {
   id: string;
@@ -48,7 +46,7 @@ function withInput(
 ): QuestionValueMap {
   return {
     ...values,
-    [sectionId]: { ...values[sectionId], [inputId]: Math.max(0, value) },
+    [sectionId]: { ...values[sectionId], [inputId]: value },
   };
 }
 
@@ -254,11 +252,18 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
     scheduleSave({ questionNumber: null, values });
   };
 
+  /**
+   * Saves what is not stored yet. The question on screen and the adjustments
+   * count as marked, also when the juror left everything as it was.
+   */
   const saveAllMarks = async (questionNumber: number): Promise<number[]> => {
-    const marks = new Map<number | null, Mark>([
-      [questionNumber, { questionNumber, values: getQuestionValues(questionNumber) }],
-      [null, { questionNumber: null, values: adjustmentValues }],
-    ]);
+    const marks = new Map<number | null, Mark>();
+    if (!storedMarks?.scores[questionNumber]) {
+      marks.set(questionNumber, { questionNumber, values: getQuestionValues(questionNumber) });
+    }
+    if (!storedMarks?.adjustments) {
+      marks.set(null, { questionNumber: null, values: adjustmentValues });
+    }
     unsavedRef.current.forEach(({ mark, timer }, key) => {
       clearTimeout(timer);
       marks.set(key, mark);
@@ -281,41 +286,4 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
     loadError,
     retryLoad: () => void marksQuery.refetch(),
   };
-};
-
-/**
- * Drawing new pages for a participant invalidates the marks given for the old
- * ones, so the open jury page deletes its own. This must fire for a REASSIGNMENT
- * only: moving to another participant also changes the pages on screen, and
- * clearing then would delete marks that are still valid.
- */
-export const useClearMarksOnReassignment = ({ participant, juryId }: UseJuryScoresProps) => {
-  const { currentEvent } = useEvent();
-  const { t } = useTranslation();
-  const participantId = participant?.id;
-  const pages = participant?.assignedQuestions?.join(",") ?? "";
-  const lastSeenRef = useRef<{ participantId: string; pages: string } | null>(null);
-
-  useEffect(() => {
-    if (!currentEvent || !juryId || !participantId || !pages) return;
-
-    const lastSeen = lastSeenRef.current;
-    lastSeenRef.current = { participantId, pages };
-    if (lastSeen?.participantId !== participantId || lastSeen.pages === pages) return;
-
-    const clearMarks = async () => {
-      try {
-        await clearEvaluationScores(currentEvent, participantId, juryId);
-        await updateJuryProgress(currentEvent, juryId, 1, false);
-      } catch (error) {
-        console.error("Error clearing previous scores:", error);
-        notifyError({
-          key: NOTIFY_KEYS.juryScoreSave,
-          title: t("jury.messages.clearFailedTitle"),
-          description: t("jury.messages.clearFailedDesc", { reason: describeError(error, t) }),
-        });
-      }
-    };
-    void clearMarks();
-  }, [currentEvent, juryId, participantId, pages, t]);
 };

@@ -1,188 +1,73 @@
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { doc, type DocumentSnapshot } from "firebase/firestore";
 
 import { useEvent } from "@/contexts/EventContext";
-import { firestore } from "@/lib/firebase";
-import type { Jury } from "@/models/models";
-import {
-  authenticateJury,
-  clearAuthenticatedJury,
-  deactivateJurySession,
-  getAuthenticatedJury,
-  logoutJury,
-} from "@/services/juryAuth";
-import { getEventCollectionPath } from "@/utils/firebaseUtils";
-import { liveQueries } from "./liveQueries";
-import { cleanupAllListeners, useFirestoreListener } from "./useFirestoreListener";
-import { useLiveQuery } from "./useLiveQuery";
-import { clearScoringStores } from "./useParticipants";
+import { readJurySession, storeJurySession } from "@/lib/eventIdentity";
+import { closeLive } from "@/lib/live";
+import { updateJuryActiveStatus } from "@/services/jury";
+import { liveSources } from "@/services/liveSources";
+import { useLive } from "./useLive";
 
-type JuryAuthState =
-  | { kind: "anonymous"; eventId: string | null }
-  | { kind: "checking"; eventId: string; juryId: string }
-  | { kind: "authenticated"; eventId: string; juryId: string };
-
-type StoredJury = Omit<Jury, "id"> & { id?: string };
-
-function isStoredJury(value: unknown): value is StoredJury {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "name" in value &&
-    typeof value.name === "string" &&
-    "currentQuestion" in value &&
-    typeof value.currentQuestion === "number" &&
-    Number.isInteger(value.currentQuestion) &&
-    "hasFinishedEvaluating" in value &&
-    typeof value.hasFinishedEvaluating === "boolean" &&
-    "isActive" in value &&
-    typeof value.isActive === "boolean" &&
-    (!("id" in value) || typeof value.id === "string")
-  );
+/**
+ * Nothing on screen waits for this: Firestore shows its own writes at once, and
+ * sends them when there is a connection.
+ */
+function reportPresence(eventId: string, juryId: string, isPresent: boolean) {
+  updateJuryActiveStatus(eventId, juryId, isPresent).catch((error: unknown) => {
+    console.error("Error reporting whether the juror is present:", error);
+  });
 }
 
-const RESTORE_RETRY_MS = 3000;
-
-function storedJuryState(eventId: string | null): JuryAuthState {
-  if (!eventId) return { kind: "anonymous", eventId: null };
-
-  const juryId = getAuthenticatedJury(eventId);
-  return juryId
-    ? { kind: "checking", eventId, juryId }
-    : { kind: "anonymous", eventId };
-}
-
+/** Belongs in a component that is mounted anew for another event. */
 export const useJuryAuth = () => {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { currentEvent } = useEvent();
-  const [authState, setAuthState] = useState(() => storedJuryState(currentEvent));
-  if (authState.eventId !== currentEvent) {
-    setAuthState(storedJuryState(currentEvent));
-  }
+  const [juryId, setJuryId] = useState(() => currentEvent && readJurySession(currentEvent));
+  const { data: juryMember } = useLive(
+    currentEvent && juryId ? liveSources.juror(currentEvent, juryId) : null
+  );
 
-  const juryId = authState.kind === "anonymous" ? null : authState.juryId;
-  const isAuthenticated = authState.kind === "authenticated";
-  const isChecking = authState.kind === "checking";
+  const wasRemoved = juryMember === null;
+  useEffect(() => {
+    if (currentEvent && wasRemoved) storeJurySession(currentEvent, null);
+  }, [currentEvent, wasRemoved]);
 
   useEffect(() => {
-    if (!currentEvent || authState.kind !== "checking") return;
+    if (!currentEvent || !juryId) return;
 
-    const restoringJuryId = authState.juryId;
-    let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const restore = () => {
-      authenticateJury(currentEvent, restoringJuryId).then(
-        (jury) => {
-          if (cancelled) return;
-
-          if (!jury) {
-            clearAuthenticatedJury(currentEvent);
-            setAuthState({ kind: "anonymous", eventId: currentEvent });
-            return;
-          }
-
-          queryClient.setQueryData(liveQueries.jury(currentEvent, restoringJuryId).queryKey, jury);
-          setAuthState({
-            kind: "authenticated",
-            eventId: currentEvent,
-            juryId: restoringJuryId,
-          });
-        },
-        (error: unknown) => {
-          console.error("Error restoring the jury session:", error);
-          if (!cancelled) retryTimer = setTimeout(restore, RESTORE_RETRY_MS);
-        }
-      );
-    };
-    restore();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(retryTimer);
-    };
-  }, [authState, currentEvent, queryClient]);
-
-  useEffect(() => {
-    if (!currentEvent || !juryId || !isAuthenticated) return;
+    // Also when the juror is shown as present: on a reload, the page that goes
+    // away has just reported the opposite. And it opens the connection that the
+    // report below needs, for which there is no time once the page closes.
+    reportPresence(currentEvent, juryId, true);
 
     const handlePageHide = (event: PageTransitionEvent) => {
-      if (event.persisted) return;
-
-      void deactivateJurySession(currentEvent, juryId).catch((error) => {
-        console.error("Error deactivating jury session:", error);
-      });
+      if (!event.persisted) reportPresence(currentEvent, juryId, false);
     };
-
     window.addEventListener("pagehide", handlePageHide);
     return () => window.removeEventListener("pagehide", handlePageHide);
-  }, [currentEvent, isAuthenticated, juryId]);
+  }, [currentEvent, juryId]);
 
-  const endSession = (eventId: string, endedJuryId: string) => {
-    clearAuthenticatedJury(eventId);
-    queryClient.setQueryData(liveQueries.jury(eventId, endedJuryId).queryKey, null);
-    setAuthState({ kind: "anonymous", eventId });
-  };
-
-  useFirestoreListener<DocumentSnapshot>({
-    key: currentEvent && isAuthenticated ? `jury-member-${currentEvent}-${juryId}` : null,
-    eventId: currentEvent,
-    target: () => doc(firestore, getEventCollectionPath(currentEvent!, "jury"), juryId!),
-    onData: (snapshot) => {
-      if (!currentEvent || !juryId) return;
-
-      const storedJury = snapshot.data();
-      if (!isStoredJury(storedJury)) {
-        if (snapshot.exists()) console.error("Stored jury document has an invalid shape");
-        endSession(currentEvent, juryId);
-        return;
-      }
-
-      queryClient.setQueryData(liveQueries.jury(currentEvent, juryId).queryKey, {
-        ...storedJury,
-        id: snapshot.id,
-      });
-    },
-    onError: (error) => {
-      console.error("Error validating jury session:", error);
-      if (currentEvent && juryId) endSession(currentEvent, juryId);
-    },
-  });
-
-  const { data: juryMember } = useLiveQuery(liveQueries.jury(currentEvent, juryId));
-
-  const handleLoginSuccess = (jury: Jury) => {
+  const handleLogin = (id: string) => {
     if (!currentEvent) return;
-    queryClient.setQueryData(liveQueries.jury(currentEvent, jury.id).queryKey, jury);
-    setAuthState({
-      kind: "authenticated",
-      eventId: currentEvent,
-      juryId: jury.id,
-    });
+    storeJurySession(currentEvent, id);
+    setJuryId(id);
   };
 
   const handleLogout = async () => {
-    if (!currentEvent) return;
-
-    await logoutJury(currentEvent).catch((error: unknown) => {
-      console.error("Error during logout:", error);
-    });
-    setAuthState({ kind: "anonymous", eventId: currentEvent });
+    if (!currentEvent || !juryId) return;
+    reportPresence(currentEvent, juryId, false);
+    storeJurySession(currentEvent, null);
+    setJuryId(null);
     await navigate({ to: "/" });
-    cleanupAllListeners(queryClient);
-    clearScoringStores(queryClient);
-    queryClient.clear();
+    closeLive();
   };
 
   return {
-    isAuthenticated,
-    isChecking,
     juryId,
     juryMember,
-    handleLoginSuccess,
+    isAuthenticated: Boolean(juryId && juryMember),
+    isChecking: Boolean(juryId) && juryMember === undefined,
+    handleLogin,
     handleLogout,
   };
 };

@@ -6,7 +6,7 @@ import { Button } from '@/components/shadcn/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Card } from '@/components/shadcn/card';
 import { Plus, Calendar, Users } from 'lucide-react';
-import { listEvents } from '@/services/events';
+import { countParticipants, listEvents } from '@/services/events';
 import { LazyBoundary } from '@/components/ui/LazyBoundary';
 import { createLazyChunk, scheduleIdlePreload } from '@/lib/lazyChunk';
 
@@ -15,6 +15,22 @@ const createEventWizardChunk = createLazyChunk(() =>
     default: m.CreateEventWizard,
   }))
 );
+
+function ParticipantCount({ eventId }: { eventId: string }) {
+  const { data } = useQuery({
+    queryKey: ['participantCount', eventId],
+    queryFn: () => countParticipants(eventId),
+    refetchOnMount: 'always',
+  });
+  if (data === undefined) return null;
+
+  return (
+    <div className="flex items-center gap-1 text-xs text-gray-500 ml-4">
+      <Users className="h-3 w-3" />
+      {data}
+    </div>
+  );
+}
 
 interface EventSelectorProps {
   showAddEvent?: boolean;
@@ -123,10 +139,7 @@ export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
                       <Calendar className="h-4 w-4" />
                       <span>{event.name}</span>
                     </div>
-                    <div className="flex items-center gap-1 text-xs text-gray-500 ml-4">
-                      <Users className="h-3 w-3" />
-                      {event.participantCount}
-                    </div>
+                    <ParticipantCount eventId={event.id} />
                   </div>
                 </SelectItem>
               ))}

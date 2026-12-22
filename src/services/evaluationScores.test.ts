@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
   runTransaction: vi.fn(),
+  getDocsFromServer: vi.fn(),
   validateQuestionValues: vi.fn(() => ({ ok: true, errors: [] })),
   validateAdjustmentValues: vi.fn(() => ({ ok: true, errors: [] })),
   computeAssignmentHash: vi.fn(async () => "assignment-hash"),
@@ -17,9 +18,8 @@ vi.mock("@/evaluation/configHelpers", () => ({
 }));
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, path) => ({ path })),
-  deleteDoc: vi.fn(),
   doc: vi.fn((collectionRef, id) => ({ path: `${collectionRef.path}/${id}` })),
-  getDocs: vi.fn(),
+  getDocsFromServer: mocks.getDocsFromServer,
   query: vi.fn(),
   runTransaction: mocks.runTransaction,
   Timestamp: { now: vi.fn(() => "now") },
@@ -27,6 +27,7 @@ vi.mock("firebase/firestore", () => ({
 }));
 
 import {
+  loadJuryMarks,
   saveEvaluationScore,
   saveJuryEvaluationInputs,
 } from "./evaluationScores";
@@ -85,8 +86,7 @@ describe("evaluation writes", () => {
         participantId: "amina_rahman",
         juryId: "jury-one",
         questionNumber: 1,
-      }),
-      { merge: true }
+      })
     );
     expect(transaction.update).toHaveBeenCalledWith(
       expect.objectContaining({ path: "events/demo-2026/participants/amina_rahman" }),
@@ -130,8 +130,7 @@ describe("evaluation writes", () => {
       expect.objectContaining({
         path: expect.stringContaining("events/demo-2026/juryEvaluationInputs/"),
       }),
-      expect.any(Object),
-      { merge: true }
+      expect.any(Object)
     );
     expect(transaction.update).toHaveBeenCalledWith(
       expect.any(Object),
@@ -221,14 +220,14 @@ describe("evaluation writes", () => {
     expect(longId.length).toBeLessThanOrEqual(64);
   });
 
-  it("preserves createdAt on re-save and only advances updatedAt", async () => {
-    let evaluationExists = false;
+  it("replaces the document on a re-save and keeps only its createdAt", async () => {
+    let stored: Record<string, unknown> | undefined;
     const transaction = {
       get: vi.fn().mockImplementation((ref: { path: string }) =>
         Promise.resolve(
           ref.path.includes("/participants/")
             ? { exists: (): boolean => true, data: () => ({ category: "CAT_A", assignedQuestions: [27] }) }
-            : { exists: (): boolean => evaluationExists }
+            : { data: () => stored }
         )
       ),
       set: vi.fn(),
@@ -249,14 +248,29 @@ describe("evaluation writes", () => {
     };
 
     await saveEvaluationScore(params);
-    const firstWrite = transaction.set.mock.calls[0][1];
-    expect(firstWrite).toHaveProperty("createdAt");
-    expect(firstWrite).toHaveProperty("updatedAt");
+    expect(transaction.set).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ createdAt: "now", updatedAt: "now" })
+    );
 
-    evaluationExists = true;
+    stored = { createdAt: "earlier", values: { removed_section: { x: 1 } } };
     await saveEvaluationScore(params);
-    const secondWrite = transaction.set.mock.calls[1][1];
-    expect(secondWrite).not.toHaveProperty("createdAt");
-    expect(secondWrite).toHaveProperty("updatedAt");
+    // No `merge` option: Firestore would keep `removed_section`.
+    expect(transaction.set).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ createdAt: "earlier", updatedAt: "now", values: {} })
+    );
+  });
+});
+
+describe("loading a juror's marks", () => {
+  it("fails without a connection instead of answering that there are none", async () => {
+    mocks.getDocsFromServer.mockRejectedValue(new Error("unavailable"));
+    await expect(loadJuryMarks({
+      eventId: "demo-2026",
+      participant: { id: "amina_rahman", category: "CAT_A", assignedQuestions: [27] },
+      juryId: "jury-one",
+      config,
+    })).rejects.toThrow("unavailable");
   });
 });

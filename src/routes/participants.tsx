@@ -19,11 +19,13 @@ import { Modal } from "@/components/ui/Modal";
 import { ParticipantScoreVisualizations } from "@/components/ui/ParticipantScoreVisualizations";
 import { ParticipantsTable } from "@/components/ui/ParticipantsTable";
 import { useEvent } from "@/contexts/EventContext";
+import type { ParticipantWithScores } from "@/evaluation/participantScoring";
 import type { EventEvaluationConfigV2 } from "@/evaluation/types";
 import { useJuryMembers } from "@/hooks/useJuryMembers";
-import { useParticipants, type ParticipantWithScores } from "@/hooks/useParticipants";
+import { useParticipants } from "@/hooks/useParticipants";
 import type { CategorySelection } from "@/lib/categoryFilter";
 import { describeError } from "@/lib/describeError";
+import { listenAhead } from "@/lib/live";
 import { notifyError, notifySuccess, NOTIFY_KEYS } from "@/lib/notify";
 import {
   averageAdjustmentTotal,
@@ -32,6 +34,7 @@ import {
 } from "@/lib/participantScores";
 import { downloadParticipantsExport } from "@/lib/participantsExport";
 import { groupBySchedule, scheduleOf } from "@/lib/schedule";
+import { liveSources } from "@/services/liveSources";
 
 const CheckboxItem = ({
   checked,
@@ -54,6 +57,13 @@ const CheckboxItem = ({
 );
 
 export const Route = createFileRoute("/participants")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => [
+    liveSources.participants(eventId),
+    liveSources.evaluationScores(eventId),
+    liveSources.juryEvaluationInputs(eventId),
+    liveSources.juryMembers(eventId),
+  ]),
   component: RouteComponent,
 });
 
@@ -86,21 +96,11 @@ function sortParticipants(
   });
 }
 
-function PrewarmParticipants() {
-  useParticipants();
-  useJuryMembers();
-  return null;
-}
-
 function RouteComponent() {
-  const { evaluationConfigStatus } = useEvent();
   return (
-    <>
-      {evaluationConfigStatus === "loading" ? <PrewarmParticipants /> : null}
-      <EvaluationConfigGate>
-        <ParticipantsRoute />
-      </EvaluationConfigGate>
-    </>
+    <EvaluationConfigGate>
+      <ParticipantsRoute />
+    </EvaluationConfigGate>
   );
 }
 

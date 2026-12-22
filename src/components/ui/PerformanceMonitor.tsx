@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { getListenerStats, cleanupAllListeners } from "@/hooks/useFirestoreListener";
+import { closeLive, countLiveUsers } from "@/lib/live";
 import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Activity, AlertCircle, CheckCircle, RefreshCw, Trash2, Download } from "lucide-react";
@@ -36,7 +36,7 @@ export function PerformanceMonitor() {
         if (!autoRefresh) return;
 
         const interval = setInterval(() => {
-            const listeners = getListenerStats();
+            const listeners = countLiveUsers();
             const totalListeners = Object.values(listeners).reduce((sum, count) => sum + count, 0);
 
             let memoryUsage: number | undefined;
@@ -68,9 +68,9 @@ export function PerformanceMonitor() {
 
     const handleCleanupListeners = () => {
         if (confirm("This will close all active Firestore listeners. Are you sure?")) {
-            cleanupAllListeners();
+            closeLive();
             setTimeout(() => {
-                const listeners = getListenerStats();
+                const listeners = countLiveUsers();
                 setStats(prev => ({
                     ...prev,
                     listeners,
@@ -200,8 +200,8 @@ export function PerformanceMonitor() {
                             {t("performance.activeListeners")}
                         </h3>
                         {/* Development only: this disconnects every
-                            listener for good, which freezes the open pages
-                            until a reload. */}
+                            listener for good, which leaves the open pages
+                            without data until a reload. */}
                         {import.meta.env.DEV && (
                             <Button
                                 variant="destructive"

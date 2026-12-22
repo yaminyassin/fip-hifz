@@ -1,13 +1,11 @@
 import {
   collection,
   doc,
-  getDocs,
+  getDocsFromServer,
   query,
   runTransaction,
   where,
-  writeBatch,
   Timestamp,
-  type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
@@ -19,7 +17,6 @@ import {
   type QuestionValueMap,
 } from "@/evaluation/scoringEngine";
 import {
-  buildDefaultAdjustmentValues,
   computeAssignmentHash,
   hasCurrentProvenance,
   mergeAdjustmentValues,
@@ -31,9 +28,6 @@ import type {
   EventEvaluationConfigV2,
   JuryEvaluationInputsV2,
 } from "@/evaluation/types";
-
-/** Maximum operations Firestore accepts in a single batched write. */
-const FIRESTORE_BATCH_LIMIT = 500;
 
 export const EVALUATION_SCORES_COLLECTION = "evaluationScores";
 export const JURY_EVALUATION_INPUTS_COLLECTION = "juryEvaluationInputs";
@@ -96,11 +90,14 @@ async function writeEvaluationDocument(
         expectation.question.pageNumber) {
       throw new Error("Participant question page changed before the evaluation write completed");
     }
+    // Replaced, not merged: a merge would keep the sections that newly published
+    // rules no longer have, and the scorer refuses marks with an unknown section.
     const now = Timestamp.now();
-    const timestamps = existing.exists()
-      ? { updatedAt: now }
-      : { createdAt: now, updatedAt: now };
-    transaction.set(evaluationRef, { ...data, ...timestamps }, { merge: true });
+    transaction.set(evaluationRef, {
+      ...data,
+      createdAt: existing.data()?.createdAt ?? now,
+      updatedAt: now,
+    });
     if (participant.evaluationStarted !== true) {
       transaction.update(participantRef, { evaluationStarted: true });
     }
@@ -221,7 +218,8 @@ export async function saveJuryEvaluationInputs(
 
 export interface JuryMarks {
   scores: Record<number, QuestionValueMap>;
-  adjustments: AdjustmentValueMap;
+  /** Null while none have been stored. */
+  adjustments: AdjustmentValueMap | null;
 }
 
 export interface LoadJuryMarksParams {
@@ -237,8 +235,10 @@ export async function loadJuryMarks(
   { eventId, participant, juryId, config }: LoadJuryMarksParams,
   db: Firestore = firestore
 ): Promise<JuryMarks> {
+  // Not `getDocs`: without a connection that answers with no marks at all, and
+  // the juror's next tap would be saved over the ones that do exist.
   const readOwn = (collectionName: string) =>
-    getDocs(
+    getDocsFromServer(
       query(
         collection(db, getEventCollectionPath(eventId, collectionName)),
         where("participantId", "==", participant.id),
@@ -251,7 +251,7 @@ export async function loadJuryMarks(
     computeAssignmentHash(participant.id, participant.category, participant.assignedQuestions),
   ]);
 
-  const marks: JuryMarks = { scores: {}, adjustments: buildDefaultAdjustmentValues(config) };
+  const marks: JuryMarks = { scores: {}, adjustments: null };
   for (const snapshot of scoreDocs.docs) {
     const score = snapshot.data() as EvaluationScoreV2;
     if (!hasCurrentProvenance(score, participant, config, assignmentHash)) continue;
@@ -263,27 +263,4 @@ export async function loadJuryMarks(
     marks.adjustments = mergeAdjustmentValues(config, inputs.values);
   }
   return marks;
-}
-
-export async function clearEvaluationScores(
-  eventId: string,
-  participantId: string,
-  juryId: string,
-  db: Firestore = firestore
-): Promise<void> {
-  const refs: DocumentReference[] = [];
-  for (const collectionName of [EVALUATION_SCORES_COLLECTION, JURY_EVALUATION_INPUTS_COLLECTION]) {
-    const collectionRef = collection(db, getEventCollectionPath(eventId, collectionName));
-    const snapshot = await getDocs(
-      query(collectionRef, where("participantId", "==", participantId), where("juryId", "==", juryId))
-    );
-    refs.push(...snapshot.docs.map((d) => d.ref));
-  }
-  for (let start = 0; start < refs.length; start += FIRESTORE_BATCH_LIMIT) {
-    const batch = writeBatch(db);
-    for (const ref of refs.slice(start, start + FIRESTORE_BATCH_LIMIT)) {
-      batch.delete(ref);
-    }
-    await batch.commit();
-  }
 }

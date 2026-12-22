@@ -88,6 +88,21 @@ describe("drawQuestions", () => {
     expect(shown.at(-1)).toEqual([11]);
   });
 
+  it("gives different pages even when every page of the range was already issued", async () => {
+    mocks.getPreviousQuestions.mockResolvedValue([10, 11]);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const pageRange = { startPage: 10, endPage: 11 };
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const { shown } = await draw({
+        slots: [
+          { questionNumber: 1, pageRange },
+          { questionNumber: 2, pageRange },
+        ],
+      });
+      expect(new Set(shown.at(-1))).toEqual(new Set([10, 11]));
+    }
+  });
+
   it("names every question when saving fails", async () => {
     mocks.batch.commit.mockRejectedValue(new Error("offline"));
     const { problems } = await draw();

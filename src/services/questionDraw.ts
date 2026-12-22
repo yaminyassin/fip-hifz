@@ -86,7 +86,7 @@ export async function drawQuestions({
 
   for (const [index, slot] of orderedSlots.entries()) {
     await new Promise((resolve) => setTimeout(resolve, REVEAL_DELAY_MS));
-    pages[index] = pickRandomPageFromSlot(slot, [...previousQuestions, ...pages]);
+    pages[index] = pickRandomPageFromSlot(slot, previousQuestions, pages);
     onProgress([...pages]);
 
     if (index === 0) {

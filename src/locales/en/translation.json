@@ -64,14 +64,7 @@
       "confirmTitle": "Continue as {{name}}?",
       "confirmDescription": "Your scores will be recorded under this jury member.",
       "chooseAgain": "Choose again",
-      "continue": "Continue to scoring",
-      "loggingIn": "Logging in...",
-      "error": {
-        "invalid": "Authentication Failed",
-        "invalidDesc": "This jury member is no longer available.",
-        "failed": "Error",
-        "failedDesc": "Could not enter the jury page. Try again."
-      }
+      "continue": "Continue to scoring"
     },
     "categories": {
       "hifz": "Hifz",
@@ -154,8 +147,6 @@
       "adjustmentSaveFailedDesc": "The participant-level marks were not saved to the server. ({{reason}})",
       "loadFailedTitle": "Scores could not be loaded",
       "loadFailedDesc": "The scores already stored for this participant could not be read, so scoring is locked to avoid overwriting them. Retry before continuing.",
-      "clearFailedTitle": "Previous scores not cleared",
-      "clearFailedDesc": "The scores from the previous question assignment could not be removed, so old scores may still be stored. ({{reason}})",
       "finishBlockedTitle": "Evaluation not concluded",
       "finishBlockedDesc": "Question {{questions}} has no saved score. Score it before concluding, or your evaluation will be left out of this participant's average.",
       "finishBlockedDesc_other": "Questions {{questions}} have no saved score. Score them before concluding, or your evaluation will be left out of this participant's average.",

@@ -37,30 +37,36 @@ export function buildDefaultAdjustmentValues(
   return adjustments;
 }
 
+type NestedValues = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
+/** Exactly the inputs of `defaults`, with the stored value where there is one.
+ * An input the config does not have would make the next save invalid. */
+function withStoredValues(defaults: NestedValues, stored: NestedValues | undefined): NestedValues {
+  return Object.fromEntries(
+    Object.entries(defaults).map(([groupId, inputs]) => [
+      groupId,
+      Object.fromEntries(
+        Object.entries(inputs).map(([inputId, value]) => [
+          inputId,
+          stored?.[groupId]?.[inputId] ?? value,
+        ])
+      ),
+    ])
+  );
+}
+
 export function mergeQuestionValues(
   config: EventEvaluationConfigV2,
   stored: QuestionValueMap | undefined
 ): QuestionValueMap {
-  const defaults = buildDefaultQuestionValues(config);
-  if (!stored) return defaults;
-  const merged: Record<string, Record<string, number>> = {};
-  for (const sectionId of Object.keys(defaults)) {
-    merged[sectionId] = { ...defaults[sectionId], ...stored[sectionId] };
-  }
-  return merged;
+  return withStoredValues(buildDefaultQuestionValues(config), stored);
 }
 
 export function mergeAdjustmentValues(
   config: EventEvaluationConfigV2,
   stored: AdjustmentValueMap | undefined
 ): AdjustmentValueMap {
-  const defaults = buildDefaultAdjustmentValues(config);
-  if (!stored) return defaults;
-  const merged: Record<string, Record<string, number>> = {};
-  for (const adjustmentId of Object.keys(defaults)) {
-    merged[adjustmentId] = { ...defaults[adjustmentId], ...stored[adjustmentId] };
-  }
-  return merged;
+  return withStoredValues(buildDefaultAdjustmentValues(config), stored);
 }
 
 export function questionWouldVoid(
@@ -125,26 +131,26 @@ export function hasCurrentProvenance(
     document.assignmentHash === assignmentHash;
 }
 
+/**
+ * A page this participant does not have yet, and that nobody had before them
+ * for as long as there is one. The app finds a question by its page, so the same
+ * page twice for one participant is only for a range with nothing else left.
+ */
 export function pickRandomPageFromSlot(
   slot: CategoryQuestionSlot,
-  excludedPages: readonly number[] = []
+  usedByOthers: readonly number[] = [],
+  usedByParticipant: readonly number[] = []
 ): number {
   const { startPage, endPage } = slot.pageRange;
-  const excluded = new Set(excludedPages);
+  const range = Array.from({ length: endPage - startPage + 1 }, (_, index) => startPage + index);
+  const own = range.filter((page) => !usedByParticipant.includes(page));
+  const unused = own.filter((page) => !usedByOthers.includes(page));
 
-  const availablePages: number[] = [];
-  for (let page = startPage; page <= endPage; page++) {
-    if (!excluded.has(page)) availablePages.push(page);
+  if (unused.length === 0) {
+    console.warn(`Every page in range ${startPage}-${endPage} has been used; one is drawn again.`);
   }
-
-  if (availablePages.length === 0) {
-    console.warn(
-      `All pages in range ${startPage}-${endPage} are excluded; reusing a random page from the full range.`
-    );
-    return startPage + Math.floor(Math.random() * (endPage - startPage + 1));
-  }
-
-  return availablePages[Math.floor(Math.random() * availablePages.length)];
+  const candidates = [unused, own, range].find((pages) => pages.length > 0) ?? range;
+  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 export function assignedPages(

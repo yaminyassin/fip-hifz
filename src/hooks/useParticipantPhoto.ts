@@ -1,13 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { doc, type DocumentSnapshot } from "firebase/firestore";
 import { useEvent } from "@/contexts/EventContext";
-import { firestore } from "@/lib/firebase";
-import { PARTICIPANT_PHOTOS_COLLECTION } from "@/lib/photo";
 import type { Participant } from "@/models/models";
-import { getEventCollectionPath } from "@/utils/firebaseUtils";
-import { liveQueries } from "./liveQueries";
-import { useFirestoreListener } from "./useFirestoreListener";
-import { useLiveQuery } from "./useLiveQuery";
+import { liveSources } from "@/services/liveSources";
+import { useLive } from "./useLive";
 
 type PhotoCarrier = Pick<Participant, "id" | "photo" | "hasPhoto">;
 
@@ -17,54 +11,13 @@ type PhotoCarrier = Pick<Participant, "id" | "photo" | "hasPhoto">;
  * it again.
  */
 export function useParticipantPhoto(participant: PhotoCarrier | null | undefined) {
-  const queryClient = useQueryClient();
   const { currentEvent } = useEvent();
-
   const inlinePhoto = participant?.photo?.trim() || null;
-  const shouldFetchExternal =
-    Boolean(currentEvent) &&
-    Boolean(participant) &&
-    inlinePhoto === null &&
-    participant?.hasPhoto === true;
-
-  const participantId = participant?.id ?? null;
-  const storedPhoto = liveQueries.participantPhoto(currentEvent, participantId);
-
-  useFirestoreListener<DocumentSnapshot>({
-    key: shouldFetchExternal
-      ? `participant-photo-${currentEvent}-${participantId}`
-      : null,
-    eventId: currentEvent,
-    target: () =>
-      doc(
-        firestore,
-        getEventCollectionPath(currentEvent!, PARTICIPANT_PHOTOS_COLLECTION),
-        participantId!
-      ),
-    onData: (snapshot) => {
-      const raw = snapshot.exists() ? snapshot.data()?.photo : null;
-      const photo = typeof raw === "string" && raw.trim().length > 0 ? raw : null;
-      queryClient.setQueryData(storedPhoto.queryKey, photo);
-    },
-    onError: (error) => {
-      console.error("Error loading participant photo:", error);
-      queryClient.setQueryData(storedPhoto.queryKey, null);
-    },
-  });
-
-  const { data: externalPhoto, isLoading: isLoadingExternal } = useLiveQuery(storedPhoto);
-
-  if (!participant) {
-    return { photo: null, isLoading: false };
-  }
-  if (inlinePhoto !== null) {
-    return { photo: inlinePhoto, isLoading: false };
-  }
-  if (!shouldFetchExternal) {
-    return { photo: null, isLoading: false };
-  }
-  return {
-    photo: externalPhoto ?? null,
-    isLoading: isLoadingExternal,
-  };
+  const isStoredApart = inlinePhoto === null && participant?.hasPhoto === true;
+  const { data, isLoading } = useLive(
+    currentEvent && participant && isStoredApart
+      ? liveSources.participantPhoto(currentEvent, participant.id)
+      : null
+  );
+  return { photo: inlinePhoto ?? data ?? null, isLoading };
 }

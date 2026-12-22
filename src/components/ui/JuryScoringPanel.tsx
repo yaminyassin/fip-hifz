@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useEvent } from "@/contexts/EventContext";
-import { useClearMarksOnReassignment, useJuryScores } from "@/hooks/useJuryScores";
+import { useJuryScores } from "@/hooks/useJuryScores";
 import { useJuryNavigation } from "@/hooks/useJuryNavigation";
 import { ScoreForm } from "@/components/ui/ScoreForm";
 import { notifyError, NOTIFY_KEYS } from "@/lib/notify";
@@ -22,7 +22,6 @@ export function JuryScoringPanel({ participant, juryMember, juryId }: JuryScorin
   const { evaluationConfig } = useEvent();
   const rules =
     evaluationConfig && `${evaluationConfig.configVersion}/${evaluationConfig.scoringFingerprint}`;
-  useClearMarksOnReassignment({ participant, juryId });
   useNotifyOfNewRules(rules);
 
   // Another participant, juror, set of pages or set of rules is another
@@ -94,7 +93,7 @@ function JuryEvaluation({ participant, juryMember, juryId }: JuryScoringPanelPro
         if (activeQuestionNumber !== null) navigation.handleQuestionChange(activeQuestionNumber);
       }}
       isReady={scores.isReady}
-      isSaving={scores.isSaving}
+      isSaving={scores.isSaving || navigation.isFinishing}
       saveError={scores.saveError}
       loadError={scores.loadError}
       finishError={navigation.finishError}

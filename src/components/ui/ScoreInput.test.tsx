@@ -51,6 +51,26 @@ describe("ScoreInput", () => {
     expect(onChange).toHaveBeenCalledWith(10);
   });
 
+  it("keeps decimal steps free of floating-point noise", () => {
+    const onChange = vi.fn();
+    render(
+      <ScoreInput
+        control="decimalCounter"
+        label="Fluency"
+        value={0.2}
+        min={0}
+        max={1}
+        step={0.1}
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Fluency jury.actions.increase" }));
+    expect(onChange).toHaveBeenLastCalledWith(0.3);
+    fireEvent.click(screen.getByRole("button", { name: "Fluency jury.actions.decrease" }));
+    expect(onChange).toHaveBeenLastCalledWith(0.1);
+  });
+
   it("maps an incrementButton config to the increment-only control", () => {
     const onChange = vi.fn();
     const input = {

@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import { Toaster } from "@/components/shadcn/toaster";
 import { EventProvider } from "@/contexts/EventContext";
 import { readAuthenticatedEvents, readLastEvent } from "@/lib/eventIdentity";
+import { listenAhead } from "@/lib/live";
+import { liveSources } from "@/services/liveSources";
 
 interface RootSearch {
   event?: string;
@@ -19,6 +21,7 @@ export const Route = createRootRoute({
     const eventId = typeof event === "number" ? String(event) : event;
     return typeof eventId === "string" && eventId !== "" ? { event: eventId } : {};
   },
+  loaderDeps: ({ search }) => ({ event: search.event }),
   beforeLoad: ({ location, search }) => {
     const isHome = location.pathname === "/";
     if (!search.event) {
@@ -36,6 +39,7 @@ export const Route = createRootRoute({
       throw redirect({ to: "/login", search: { event: search.event } });
     }
   },
+  loader: listenAhead((eventId) => [liveSources.evaluationConfig(eventId)]),
   component: RootLayout,
   notFoundComponent: NotFound,
 });

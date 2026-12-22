@@ -15,7 +15,9 @@ import { useEvent } from "@/contexts/EventContext";
 import { assignedPages } from "@/evaluation/configHelpers";
 import type { EventCategoryDefinition } from "@/evaluation/types";
 import { useActiveParticipant } from "@/hooks/useActiveParticipant";
+import { listenAhead } from "@/lib/live";
 import type { Participant } from "@/models/models";
+import { liveSources } from "@/services/liveSources";
 import { drawQuestions, type DrawProblems } from "@/services/questionDraw";
 
 function DrawProblemsPanel({
@@ -171,23 +173,14 @@ function Randomizer() {
   );
 }
 
-function PrewarmActiveParticipant() {
-  useActiveParticipant();
-  return null;
-}
-
-const RouteComponent = () => {
-  const { evaluationConfigStatus } = useEvent();
-  return (
-    <>
-      {evaluationConfigStatus === "loading" ? <PrewarmActiveParticipant /> : null}
-      <EvaluationConfigGate>
-        <Randomizer />
-      </EvaluationConfigGate>
-    </>
-  );
-};
+const RouteComponent = () => (
+  <EvaluationConfigGate>
+    <Randomizer />
+  </EvaluationConfigGate>
+);
 
 export const Route = createFileRoute("/randomizer")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => [liveSources.activeParticipant(eventId)]),
   component: RouteComponent,
 });
