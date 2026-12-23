@@ -7,12 +7,14 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  type Firestore,
 } from "firebase/firestore";
 import {
   EVENT_ID,
   clearData,
   db,
   evaluationConfig,
+  jurorDb,
   seed,
   seedEvent,
   signedOutDb,
@@ -152,6 +154,30 @@ describe("app_config/previous_questions", () => {
         { previous_questions: "27,76" }
       )
     );
+  });
+});
+
+describe("app_config/activation", () => {
+  const activation = (client: Firestore) =>
+    doc(client, "events", EVENT_ID, "app_config", "activation");
+
+  it("lets an organiser record who was activated, and nothing else", async () => {
+    await seedEvent();
+    const ref = activation(await db());
+    const updatedAt = serverTimestamp();
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(setDoc(ref, { participantId: "amina", updatedAt }));
+    await assertSucceeds(setDoc(ref, { participantId: "bilal", updatedAt }));
+    await assertFails(setDoc(ref, { participantId: "", updatedAt }));
+    await assertFails(setDoc(ref, { participantId: "amina" }));
+    await assertFails(setDoc(ref, { participantId: "amina", updatedAt, extra: true }));
+  });
+
+  it("is closed to jurors", async () => {
+    await seedEvent();
+    const ref = activation(await jurorDb());
+    await assertFails(getDoc(ref));
+    await assertFails(setDoc(ref, { participantId: "amina", updatedAt: serverTimestamp() }));
   });
 });
 

@@ -208,38 +208,61 @@ export const deleteParticipant = async (
   }
 };
 
+/** Another organiser activated someone whom this one had not seen as active. */
+export class ActivationConflictError extends Error {}
+
 /**
- * Makes one participant the active one, in a single atomic write.
+ * Makes one participant the active one, and nobody else.
+ *
+ * A transaction in the browser cannot contain a query, so it would not notice
+ * someone else becoming active meanwhile. Every activation therefore also reads
+ * and writes one shared document: of two at the same time, the second has to
+ * start again, and then finds the first.
  *
  * Every jury is reopened as well: when the pages were drawn before, nothing
  * else would do that.
  *
- * The reads have to come from the server. Offline they would come from memory,
- * and Firestore would send the batch after reconnecting, over whatever another
- * organiser chose in the meantime. The same goes for the other batches here.
+ * The queries have to be answered by the server. Offline they would be answered
+ * from memory. The same goes for the batches here, which Firestore would send
+ * after reconnecting, over whatever another organiser chose in the meantime.
+ *
+ * @param seenActive who was active on the organiser's screen
  */
 export const activateParticipant = async (
   eventId: string,
-  participantId: string
+  participantId: string,
+  seenActive: readonly string[]
 ): Promise<void> => {
   const participantsRef = collection(
     firestore,
     getEventCollectionPath(eventId, "participants")
   );
-  const [previouslyActive, juries] = await Promise.all([
-    getDocsFromServer(query(participantsRef, where("isActive", "==", true))),
-    getDocsFromServer(collection(firestore, getEventCollectionPath(eventId, "jury"))),
-  ]);
+  const activationRef = doc(
+    collection(firestore, getEventCollectionPath(eventId, "app_config")),
+    "activation"
+  );
+  const juries = await getDocsFromServer(
+    collection(firestore, getEventCollectionPath(eventId, "jury"))
+  );
 
-  const batch = writeBatch(firestore);
-  previouslyActive.forEach((snapshot) => {
-    if (snapshot.id !== participantId) batch.update(snapshot.ref, { isActive: false });
+  await runTransaction(firestore, async (transaction) => {
+    // Before the query: what changes after this read makes the commit fail.
+    await transaction.get(activationRef);
+    const active = await getDocsFromServer(query(participantsRef, where("isActive", "==", true)));
+    const others = active.docs.filter(({ id }) => id !== participantId);
+    // Already done, by someone else or by an attempt whose answer got lost.
+    if (active.size === 1 && others.length === 0) return;
+    if (others.some(({ id }) => !seenActive.includes(id))) {
+      throw new ActivationConflictError("Another organiser activated a different participant");
+    }
+
+    others.forEach((snapshot) => transaction.update(snapshot.ref, { isActive: false }));
+    transaction.update(doc(participantsRef, participantId), { isActive: true, isDone: false });
+    juries.forEach((snapshot) => {
+      transaction.update(snapshot.ref, { hasFinishedEvaluating: false, currentQuestion: 1 });
+    });
+    transaction.set(activationRef, { participantId, updatedAt: serverTimestamp() });
   });
-  batch.update(doc(participantsRef, participantId), { isActive: true, isDone: false });
-  juries.forEach((snapshot) => {
-    batch.update(snapshot.ref, { hasFinishedEvaluating: false, currentQuestion: 1 });
-  });
-  await batch.commit();
 };
 
 export const resetAllParticipantStatuses = async (eventId: string): Promise<void> => {

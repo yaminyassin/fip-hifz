@@ -28,7 +28,7 @@ import { groupBySchedule, scheduleOf } from "@/lib/schedule";
 import { useEvent } from "@/contexts/EventContext";
 import { describeError } from "@/lib/describeError";
 import { NOTIFY_KEYS, notifyError } from "@/lib/notify";
-import { activateParticipant } from "@/services/participants";
+import { ActivationConflictError, activateParticipant } from "@/services/participants";
 
 type DisplayStatus = "active" | "pending" | "completed";
 
@@ -70,17 +70,19 @@ export function ParticipantStatusTable() {
   const setActiveMutation = useMutation({
     mutationFn: async (participantId: string) => {
       if (!currentEvent) throw new Error("No event selected");
-      await activateParticipant(currentEvent, participantId);
+      const seenActive = participants.filter(({ isActive }) => isActive).map(({ id }) => id);
+      await activateParticipant(currentEvent, participantId, seenActive);
     },
     onError: (error, participantId) => {
       console.error("Error setting participant active:", error);
+      const name = participants.find(({ id }) => id === participantId)?.name ?? participantId;
       notifyError({
         key: NOTIFY_KEYS.participantSave,
         title: t("admin.participants.updateFailedTitle"),
-        description: t("admin.participants.updateFailedDesc", {
-          name: participants.find(({ id }) => id === participantId)?.name ?? participantId,
-          reason: describeError(error, t),
-        }),
+        description:
+          error instanceof ActivationConflictError
+            ? t("admin.participants.activatedElsewhere", { name })
+            : t("admin.participants.updateFailedDesc", { name, reason: describeError(error, t) }),
       });
     },
   });

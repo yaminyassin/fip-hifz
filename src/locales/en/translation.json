@@ -439,6 +439,7 @@
       "savedDesc": "{{name}} was saved.",
       "updateFailedTitle": "Participant not updated",
       "updateFailedDesc": "{{name}} was not updated on the server. ({{reason}})",
+      "activatedElsewhere": "{{name}} was not activated, because another organiser has just activated someone else. Check who is active before changing it.",
       "saveFailedTitle": "Participant not saved",
       "saveFailedDesc": "{{name}} was not saved to the server. ({{reason}})",
       "deletedTitle": "Participant deleted",

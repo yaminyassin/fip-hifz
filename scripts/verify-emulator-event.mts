@@ -57,6 +57,7 @@ const ALLOWED_APP_CONFIG_DOCS = new Set([
   "evaluation",
   "evaluation_draft",
   "previous_questions",
+  "activation",
   "legacy_results",
 ]);
 

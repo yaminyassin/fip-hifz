@@ -30,6 +30,7 @@ vi.mock("firebase/firestore", () => ({
 }));
 
 import {
+  ActivationConflictError,
   activateParticipant,
   createParticipant,
   deleteParticipant,
@@ -90,10 +91,57 @@ describe("participant writes", () => {
   });
 
   it("activates nobody when the server cannot say who is active now", async () => {
-    mocks.getDocs.mockRejectedValue(Object.assign(new Error("offline"), { code: "unavailable" }));
+    const transaction = { get: vi.fn(), update: vi.fn(), set: vi.fn() };
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+    mocks.getDocs
+      .mockResolvedValueOnce([])
+      .mockRejectedValue(Object.assign(new Error("offline"), { code: "unavailable" }));
 
-    await expect(activateParticipant("demo-2026", "amina_rahman")).rejects.toThrow("offline");
-    expect(mocks.writeBatch).not.toHaveBeenCalled();
+    await expect(activateParticipant("demo-2026", "amina_rahman", [])).rejects.toThrow("offline");
+    expect(transaction.update).not.toHaveBeenCalled();
+  });
+
+  describe("activating", () => {
+    const amina = "events/demo-2026/participants/amina_rahman";
+    const activate = async (active: string[], seenActive: string[]) => {
+      const transaction = { get: vi.fn(), update: vi.fn(), set: vi.fn() };
+      mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+      mocks.getDocs.mockResolvedValueOnce([]).mockResolvedValueOnce({
+        size: active.length,
+        docs: active.map((id) => ({ id, ref: { path: id } })),
+      });
+      const result = activateParticipant("demo-2026", "amina_rahman", seenActive);
+      await result.catch(() => {});
+      return { result, writes: transaction.update.mock.calls.map(([ref, data]) => [ref.path, data]) };
+    };
+
+    it("replaces everyone the organiser saw as active", async () => {
+      const { result, writes } = await activate(["bilal", "zainab"], ["bilal", "zainab"]);
+      await result;
+      expect(writes).toEqual([
+        ["bilal", { isActive: false }],
+        ["zainab", { isActive: false }],
+        [amina, { isActive: true, isDone: false }],
+      ]);
+    });
+
+    it("does not replace someone the organiser had not seen", async () => {
+      const { result, writes } = await activate(["zainab"], ["bilal"]);
+      await expect(result).rejects.toBeInstanceOf(ActivationConflictError);
+      expect(writes).toEqual([]);
+    });
+
+    it("goes ahead when the one the organiser saw is no longer active", async () => {
+      const { result, writes } = await activate([], ["bilal"]);
+      await result;
+      expect(writes).toEqual([[amina, { isActive: true, isDone: false }]]);
+    });
+
+    it("writes nothing when the participant is already the active one", async () => {
+      const { result, writes } = await activate(["amina_rahman"], []);
+      await result;
+      expect(writes).toEqual([]);
+    });
   });
 
   it("completes only a participant who is still active", async () => {

@@ -447,6 +447,7 @@
       "savedDesc": "{{name}} foi guardado.",
       "updateFailedTitle": "Participante não atualizado",
       "updateFailedDesc": "{{name}} não foi atualizado no servidor. ({{reason}})",
+      "activatedElsewhere": "{{name}} não ficou ativo, porque outro organizador acabou de ativar outra pessoa. Verifique quem está ativo antes de mudar.",
       "saveFailedTitle": "Participante não guardado",
       "saveFailedDesc": "{{name}} não foi guardado no servidor. ({{reason}})",
       "deletedTitle": "Participante eliminado",

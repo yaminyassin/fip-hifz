@@ -88,6 +88,7 @@ All paths below are relative to `events/{eventId}`.
 | `access/codes` | `organiserCode` and `jurorCode`, 12 characters without separators |
 | `members/{uid}` | The role and code that one tab logged in with |
 | `app_config/previous_questions` | Distinct page numbers recorded as used |
+| `app_config/activation` | The last activation. Only there to make two at once collide; `participants` say who is active |
 | `participants/{id}` | Personal details, category, assigned pages, active page and status |
 | `participantPhotos/{id}` | Separate photo for the participant with that ID |
 | `jury/{id}` | Juror name, current question, active and finished flags |
@@ -157,11 +158,13 @@ big-screen, audience draw and jury scoring views with an error. Admin and
 
 ## During a competition
 
-1. **Activation** deactivates the previously active participants found by the
-   query, activates the selected participant and resets every juror's progress.
-   It preserves assigned pages and marks. Reopening a completed participant is
-   the same action. It needs the server, so an activation made offline fails
-   instead of being sent later. See `src/services/participants.ts`.
+1. **Activation** deactivates whoever was active, activates the selected
+   participant and resets every juror's progress. It preserves assigned pages
+   and marks. Reopening a completed participant is the same action. When two
+   organisers activate different people at once, the first counts and the second
+   sees a message: every activation goes through `app_config/activation`, so
+   they cannot both succeed. It needs the server, so an activation made offline
+   fails instead of being sent later. See `src/services/participants.ts`.
 2. **Drawing** chooses one page per slot, in question order. It avoids pages
    already used in the event. Once a range is used up, pages repeat between
    participants, but one participant gets the same page twice only if the range

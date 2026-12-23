@@ -81,6 +81,39 @@ test("two organisers drawing at once end up with one draw", async ({ page, conte
   expect(new Set(used.previous_questions)).toEqual(new Set(assignedQuestions));
 });
 
+test("two organisers activating different people at once end up with one active", async ({
+  page,
+  context,
+}) => {
+  // With nobody active, the two activations have no participant in common.
+  await updateDoc(eventDoc("participants", ACTIVE), { isActive: false });
+  const other = await context.newPage();
+  await openAdmin(page);
+  await openAdmin(other);
+
+  // Holds what the second organiser saves until the first has finished.
+  let release = () => {};
+  const firstIsDone = new Promise<void>((resolve) => (release = resolve));
+  let holding = () => {};
+  const secondIsSaving = new Promise<void>((resolve) => (holding = resolve));
+  await other.route(/:commit|Write\/channel/, async (route) => {
+    holding();
+    await firstIsDone;
+    await route.continue();
+  });
+  await other
+    .getByRole("row", { name: /Ahmad Al-Hafiz/ })
+    .getByRole("button")
+    .click();
+  await secondIsSaving;
+  await activateBilal(page);
+  await expect.poll(activeParticipants).toEqual([OTHER]);
+  release();
+
+  await expect(other.getByText(/another organiser/i).first()).toBeVisible();
+  expect(await activeParticipants()).toEqual([OTHER]);
+});
+
 test("completing a participant names the jurors who have not finished", async ({ page }) => {
   await openAdmin(page);
   const complete = page.getByRole("button", { name: "Mark as Complete" });
