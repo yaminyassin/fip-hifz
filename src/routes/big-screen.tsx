@@ -3,7 +3,9 @@ import { useSyncExternalStore } from "react";
 import { QuranViewer } from "@/components/ui/QuranViewer";
 import { useActiveParticipant } from "@/hooks/useActiveParticipant";
 import { useParticipantPhoto } from "@/hooks/useParticipantPhoto";
+import { listenAhead } from "@/lib/live";
 import { toPhotoDataUrl } from "@/lib/photo";
+import { liveSources } from "@/services/liveSources";
 import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EvaluationConfigGate } from "@/components/EvaluationConfigGate";
@@ -34,12 +36,17 @@ function subscribeToResize(onChange: () => void) {
 
 const useWindowHeight = () => useSyncExternalStore(subscribeToResize, () => window.innerHeight);
 
-const BigScreen = () => {
+type BigScreenProps = {
+  active: ReturnType<typeof useActiveParticipant>;
+  photo: ReturnType<typeof useParticipantPhoto>;
+};
+
+const BigScreen = ({
+  active: { data: participant, isLoading: isLoadingParticipant },
+  photo: { photo, isLoading: isLoadingPhoto },
+}: BigScreenProps) => {
   const { t } = useTranslation();
   const { evaluationConfig } = useEvent();
-  const { data: participant, isLoading: isLoadingParticipant } =
-    useActiveParticipant();
-  const { photo, isLoading: isLoadingPhoto } = useParticipantPhoto(participant);
   const photoSrc = toPhotoDataUrl(photo);
   const containerHeight = useWindowHeight() - 48;
   const imageContainerHeight = Math.floor(containerHeight * 0.6) - 24;
@@ -207,24 +214,19 @@ const BigScreen = () => {
   );
 };
 
-function PrewarmBigScreen() {
-  const { data: participant } = useActiveParticipant();
-  useParticipantPhoto(participant);
-  return null;
-}
-
 const RouteComponent = () => {
-  const { evaluationConfigStatus } = useEvent();
+  // Outside the gate: which photo to load does not depend on the config.
+  const active = useActiveParticipant();
+  const photo = useParticipantPhoto(active.data);
   return (
-    <>
-      {evaluationConfigStatus === "loading" ? <PrewarmBigScreen /> : null}
-      <EvaluationConfigGate>
-        <BigScreen />
-      </EvaluationConfigGate>
-    </>
+    <EvaluationConfigGate>
+      <BigScreen active={active} photo={photo} />
+    </EvaluationConfigGate>
   );
 };
 
 export const Route = createFileRoute("/big-screen")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => [liveSources.activeParticipant(eventId)]),
   component: RouteComponent,
 });

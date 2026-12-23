@@ -15,9 +15,8 @@ import {
   deleteField,
   doc,
   serverTimestamp,
-  updateDoc,
   query,
-  getDocs,
+  getDocsFromServer,
   runTransaction,
   where,
   writeBatch,
@@ -186,8 +185,8 @@ export const deleteParticipant = async (
   const participantRef = participantDocumentRef(eventId, id);
   const photoRef = participantPhotoDocumentRef(eventId, id);
   const [evaluationScores, juryEvaluationInputs] = await Promise.all([
-    getDocs(participantEvaluationQuery(eventId, EVALUATION_SCORES_COLLECTION, id)),
-    getDocs(participantEvaluationQuery(eventId, JURY_EVALUATION_INPUTS_COLLECTION, id)),
+    getDocsFromServer(participantEvaluationQuery(eventId, EVALUATION_SCORES_COLLECTION, id)),
+    getDocsFromServer(participantEvaluationQuery(eventId, JURY_EVALUATION_INPUTS_COLLECTION, id)),
   ]);
 
   // The participant last: if a batch fails, running it again still finds the
@@ -208,38 +207,65 @@ export const deleteParticipant = async (
   }
 };
 
+/** Another organiser activated someone whom this one had not seen as active. */
+export class ActivationConflictError extends Error {}
+
 /**
- * Makes one participant the active one, in a single atomic write.
+ * Makes one participant the active one, and nobody else.
+ *
+ * A transaction in the browser cannot contain a query, so it would not notice
+ * someone else becoming active meanwhile. Every activation therefore also reads
+ * and writes one shared document: of two at the same time, the second has to
+ * start again, and then finds the first.
  *
  * Every jury is reopened as well: when the pages were drawn before, nothing
  * else would do that.
+ *
+ * The queries have to be answered by the server. Offline they would be answered
+ * from memory. The same goes for the batches here, which Firestore would send
+ * after reconnecting, over whatever another organiser chose in the meantime.
+ *
+ * @param seenActive who was active on the organiser's screen
  */
 export const activateParticipant = async (
   eventId: string,
-  participantId: string
+  participantId: string,
+  seenActive: readonly string[]
 ): Promise<void> => {
   const participantsRef = collection(
     firestore,
     getEventCollectionPath(eventId, "participants")
   );
-  const [previouslyActive, juries] = await Promise.all([
-    getDocs(query(participantsRef, where("isActive", "==", true))),
-    getDocs(collection(firestore, getEventCollectionPath(eventId, "jury"))),
-  ]);
+  const activationRef = doc(
+    collection(firestore, getEventCollectionPath(eventId, "app_config")),
+    "activation"
+  );
+  const juries = await getDocsFromServer(
+    collection(firestore, getEventCollectionPath(eventId, "jury"))
+  );
 
-  const batch = writeBatch(firestore);
-  previouslyActive.forEach((snapshot) => {
-    if (snapshot.id !== participantId) batch.update(snapshot.ref, { isActive: false });
+  await runTransaction(firestore, async (transaction) => {
+    // Before the query: what changes after this read makes the commit fail.
+    await transaction.get(activationRef);
+    const active = await getDocsFromServer(query(participantsRef, where("isActive", "==", true)));
+    const others = active.docs.filter(({ id }) => id !== participantId);
+    // Already done, by someone else or by an attempt whose answer got lost.
+    if (active.size === 1 && others.length === 0) return;
+    if (others.some(({ id }) => !seenActive.includes(id))) {
+      throw new ActivationConflictError("Another organiser activated a different participant");
+    }
+
+    others.forEach((snapshot) => transaction.update(snapshot.ref, { isActive: false }));
+    transaction.update(doc(participantsRef, participantId), { isActive: true, isDone: false });
+    juries.forEach((snapshot) => {
+      transaction.update(snapshot.ref, { hasFinishedEvaluating: false, currentQuestion: 1 });
+    });
+    transaction.set(activationRef, { participantId, updatedAt: serverTimestamp() });
   });
-  batch.update(doc(participantsRef, participantId), { isActive: true, isDone: false });
-  juries.forEach((snapshot) => {
-    batch.update(snapshot.ref, { hasFinishedEvaluating: false, currentQuestion: 1 });
-  });
-  await batch.commit();
 };
 
 export const resetAllParticipantStatuses = async (eventId: string): Promise<void> => {
-  const participants = await getDocs(
+  const participants = await getDocsFromServer(
     collection(firestore, getEventCollectionPath(eventId, "participants"))
   );
   const batch = writeBatch(firestore);
@@ -249,14 +275,28 @@ export const resetAllParticipantStatuses = async (eventId: string): Promise<void
   await batch.commit();
 };
 
+/** Someone else changed who is active, or their pages. */
+export class ParticipantChangedError extends Error {}
+
+/**
+ * Not a plain update: without a connection Firestore would keep that and send
+ * it after reconnecting, when the participant may have other pages.
+ */
 export const updateActiveQuestion = async (
   eventId: string,
   participantId: string,
   pageNumber: number
 ): Promise<void> => {
-  await updateDoc(participantDocumentRef(eventId, participantId), {
-    activeQuestion: pageNumber,
-    updatedAt: serverTimestamp(),
+  const participantRef = participantDocumentRef(eventId, participantId);
+  await runTransaction(firestore, async (transaction) => {
+    const participant = (await transaction.get(participantRef)).data() as Participant | undefined;
+    if (!participant?.isActive || !participant.assignedQuestions.includes(pageNumber)) {
+      throw new ParticipantChangedError(`Page ${pageNumber} no longer belongs to ${participantId}`);
+    }
+    transaction.update(participantRef, {
+      activeQuestion: pageNumber,
+      updatedAt: serverTimestamp(),
+    });
   });
 };
 
@@ -264,8 +304,14 @@ export const markParticipantDone = async (
   eventId: string,
   participantId: string
 ): Promise<void> => {
-  await updateDoc(participantDocumentRef(eventId, participantId), {
-    isActive: false,
-    isDone: true,
+  const participantRef = participantDocumentRef(eventId, participantId);
+  await runTransaction(firestore, async (transaction) => {
+    const participant = await transaction.get(participantRef);
+    if (participant.data()?.isActive !== true) {
+      throw new ParticipantChangedError(
+        `Participant ${JSON.stringify(participantId)} is no longer active`
+      );
+    }
+    transaction.update(participantRef, { isActive: false, isDone: true });
   });
 };

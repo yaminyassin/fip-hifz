@@ -73,4 +73,5 @@ export const NOTIFY_KEYS = {
   configLoad: "config.load",
   exportParticipants: "export.participants",
   listenerDisconnected: "listener.disconnected",
+  accessCodes: "access.codes",
 } as const;

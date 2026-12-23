@@ -10,6 +10,8 @@ import {
 import { useEvent } from "@/contexts/EventContext";
 import { assignedPages } from "@/evaluation/configHelpers";
 import { useActiveParticipant } from "@/hooks/useActiveParticipant";
+import { listenAhead } from "@/lib/live";
+import { liveSources } from "@/services/liveSources";
 
 function RandomizerAudience() {
   const { t } = useTranslation();
@@ -32,24 +34,15 @@ function RandomizerAudience() {
   );
 }
 
-function PrewarmActiveParticipant() {
-  useActiveParticipant();
-  return null;
-}
-
-const RouteComponent = () => {
-  const { evaluationConfigStatus } = useEvent();
-  return (
-    <>
-      {evaluationConfigStatus === "loading" ? <PrewarmActiveParticipant /> : null}
-      <EvaluationConfigGate>
-        <LiveUpdatesBanner variant="audience" />
-        <RandomizerAudience />
-      </EvaluationConfigGate>
-    </>
-  );
-};
+const RouteComponent = () => (
+  <EvaluationConfigGate>
+    <LiveUpdatesBanner variant="audience" />
+    <RandomizerAudience />
+  </EvaluationConfigGate>
+);
 
 export const Route = createFileRoute("/randomizer-audience")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => [liveSources.activeParticipant(eventId)]),
   component: RouteComponent,
 });

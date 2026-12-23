@@ -11,6 +11,7 @@ const testEnv = {
   VITE_USE_FIRESTORE_EMULATOR: "true",
   VITE_FIRESTORE_EMULATOR_HOST: "127.0.0.1",
   VITE_FIRESTORE_EMULATOR_PORT: "8080",
+  VITE_AUTH_EMULATOR_PORT: "9099",
 };
 
 export default defineConfig({

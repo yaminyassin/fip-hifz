@@ -13,8 +13,8 @@ import type {
 } from "./types";
 
 /**
- * The config of the Ahlul Qur'an International Competition in Mozambique, see
- * docs/ahlul-quran-mozambique-event.md.
+ * The config of the Ahlul Qur'an International Competition in Mozambique. How
+ * to provision it is in docs/operations.md.
  *
  * Categories are given as a Juz span and a number of questions. The page ranges
  * are computed from those, so the two cannot disagree.

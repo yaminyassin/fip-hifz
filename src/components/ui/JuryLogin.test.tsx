@@ -1,27 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  cleanup,
-  fireEvent,
-  render as renderPlain,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import type { ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { Jury } from "@/models/models";
 import { JuryLogin } from "./JuryLogin";
 
-function render(ui: ReactElement) {
-  return renderPlain(
-    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
-  );
-}
-
-const mocks = vi.hoisted(() => ({
-  authenticateJury: vi.fn(),
-  setAuthenticatedJury: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ juryMembers: [] as Jury[] }));
 
 const juryMembers = [
   {
@@ -77,24 +60,20 @@ vi.mock("@/contexts/EventContext", () => ({
 
 vi.mock("@/hooks/useJuryMembers", () => ({
   useJuryMembers: () => ({
-    data: juryMembers,
+    data: mocks.juryMembers,
     isLoading: false,
   }),
 }));
 
-vi.mock("@/services/juryAuth", () => ({
-  authenticateJury: mocks.authenticateJury,
-  setAuthenticatedJury: mocks.setAuthenticatedJury,
-}));
-
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
+beforeEach(() => {
+  mocks.juryMembers = juryMembers;
 });
+
+afterEach(cleanup);
 
 describe("JuryLogin", () => {
   it("filters the jury roster by name", () => {
-    render(<JuryLogin onLoginSuccess={vi.fn()} />);
+    render(<JuryLogin onLogin={vi.fn()} />);
 
     fireEvent.change(
       screen.getByRole("searchbox", { name: "jury.login.searchLabel" }),
@@ -106,56 +85,25 @@ describe("JuryLogin", () => {
     expect(screen.queryByText("Maulana Ubaidullah Imtiaz")).toBeNull();
   });
 
-  it("requires confirmation before logging in as the selected juror", async () => {
-    const onLoginSuccess = vi.fn();
-    const selectedJury = juryMembers[1];
-    mocks.authenticateJury.mockResolvedValue(selectedJury);
+  it("requires confirmation before logging in as the selected juror", () => {
+    const onLogin = vi.fn();
+    render(<JuryLogin onLogin={onLogin} />);
 
-    render(<JuryLogin onLoginSuccess={onLoginSuccess} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Maulana Ubaidullah Imtiaz" }));
+    expect(screen.getByText("Continue as Maulana Ubaidullah Imtiaz?")).toBeTruthy();
+    expect(onLogin).not.toHaveBeenCalled();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Select Maulana Ubaidullah Imtiaz",
-      })
-    );
-
-    expect(mocks.authenticateJury).not.toHaveBeenCalled();
-    expect(
-      screen.getByText("Continue as Maulana Ubaidullah Imtiaz?")
-    ).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "jury.login.continue" })
-    );
-
-    await waitFor(() => {
-      expect(mocks.authenticateJury).toHaveBeenCalledWith(
-        "mozambique-2026",
-        "jury-ubaidullah"
-      );
-    });
-    expect(mocks.setAuthenticatedJury).toHaveBeenCalledWith(
-      "mozambique-2026",
-      "jury-ubaidullah"
-    );
-    expect(onLoginSuccess).toHaveBeenCalledWith(selectedJury);
+    fireEvent.click(screen.getByRole("button", { name: "jury.login.continue" }));
+    expect(onLogin).toHaveBeenCalledWith("jury-ubaidullah");
   });
 
-  it("does not store a jury session when the selected member disappeared", async () => {
-    mocks.authenticateJury.mockResolvedValue(null);
+  it("takes back the confirmation when the selected member is removed", () => {
+    const { rerender } = render(<JuryLogin onLogin={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Hafiz Suleiman" }));
+    expect(screen.getByText("Continue as Hafiz Suleiman?")).toBeTruthy();
 
-    render(<JuryLogin onLoginSuccess={vi.fn()} />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Select Hafiz Suleiman" })
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "jury.login.continue" })
-    );
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "jury.login.error.invalidDesc"
-    );
-    expect(mocks.setAuthenticatedJury).not.toHaveBeenCalled();
+    mocks.juryMembers = juryMembers.filter(({ id }) => id !== "jury-suleiman");
+    rerender(<JuryLogin onLogin={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "jury.login.continue" })).toBeNull();
   });
 });

@@ -64,14 +64,7 @@
       "confirmTitle": "Continue as {{name}}?",
       "confirmDescription": "Your scores will be recorded under this jury member.",
       "chooseAgain": "Choose again",
-      "continue": "Continue to scoring",
-      "loggingIn": "Logging in...",
-      "error": {
-        "invalid": "Authentication Failed",
-        "invalidDesc": "This jury member is no longer available.",
-        "failed": "Error",
-        "failedDesc": "Could not enter the jury page. Try again."
-      }
+      "continue": "Continue to scoring"
     },
     "categories": {
       "hifz": "Hifz",
@@ -154,8 +147,6 @@
       "adjustmentSaveFailedDesc": "The participant-level marks were not saved to the server. ({{reason}})",
       "loadFailedTitle": "Scores could not be loaded",
       "loadFailedDesc": "The scores already stored for this participant could not be read, so scoring is locked to avoid overwriting them. Retry before continuing.",
-      "clearFailedTitle": "Previous scores not cleared",
-      "clearFailedDesc": "The scores from the previous question assignment could not be removed, so old scores may still be stored. ({{reason}})",
       "finishBlockedTitle": "Evaluation not concluded",
       "finishBlockedDesc": "Question {{questions}} has no saved score. Score it before concluding, or your evaluation will be left out of this participant's average.",
       "finishBlockedDesc_other": "Questions {{questions}} have no saved score. Score them before concluding, or your evaluation will be left out of this participant's average.",
@@ -190,19 +181,15 @@
       "errorDesc": "Failed to update question",
       "scoresInitialized": "Scores initialized for all active jury members",
       "scoresInitializationError": "Error initializing scores for jury members",
-      "generationFailedTitle": "Problems during this draw",
-      "noQuestionsToGenerate": "Category {{category}} has no questions configured, so nothing can be drawn.",
-      "questionsNotSaved": "Question {{questions}} is shown on screen but was not saved. Draw again before the recitation starts.",
-      "questionsNotSaved_other": "Questions {{questions}} are shown on screen but were not saved. Draw again before the recitation starts.",
-      "activeQuestionNotSet": "The first page was drawn but the audience screens were not told about it — they are still showing the previous page.",
-      "previousQuestionsUnreadable": "The list of pages already used could not be read, so a page may be repeated from an earlier participant.",
-      "previousQuestionsNotRecorded": "The pages drawn now were not recorded, so a later draw may repeat them.",
-      "retryGeneration": "Draw again",
-      "questionsNotSaved_one": "Question {{questions}} is shown on screen but was not saved. Draw again before the recitation starts.",
-      "unknownCategory": "Category \"{{category}}\" is not defined in this event's evaluation rules."
+      "generationFailedTitle": "The draw did not go through",
+      "unknownCategory": "Category \"{{category}}\" is not defined in this event's evaluation rules.",
+      "changedElsewhere": "The active participant or the pages were changed on another screen, so nothing was drawn here. Check them before drawing again.",
+      "notSaved": "No pages were assigned. ({{reason}})"
     },
     "categoryAltText": "Category {{category}}",
-    "noQuestionsForCategory": "No questions for this category"
+    "noQuestionsForCategory": "No questions for this category",
+    "drawAgain": "Draw again",
+    "confirmRedraw": "{{name}} already has pages {{pages}}. Drawing again replaces them, and marks given for them stop counting. Draw again?"
   },
   "participants": {
     "title": "Participants",
@@ -452,6 +439,8 @@
       "savedDesc": "{{name}} was saved.",
       "updateFailedTitle": "Participant not updated",
       "updateFailedDesc": "{{name}} was not updated on the server. ({{reason}})",
+      "activatedElsewhere": "{{name}} was not activated, because another organiser has just activated someone else. Check who is active before changing it.",
+      "changedElsewhere": "The active participant or their pages were changed on another screen, so nothing was changed here. Check them and try again.",
       "saveFailedTitle": "Participant not saved",
       "saveFailedDesc": "{{name}} was not saved to the server. ({{reason}})",
       "deletedTitle": "Participant deleted",
@@ -462,7 +451,11 @@
       "resetStatusesDoneDesc": "Every participant status was reset.",
       "resetStatusesFailedTitle": "Statuses not reset",
       "resetStatusesFailedDesc": "The participant statuses were not reset on the server. ({{reason}})",
-      "importExcelUnavailable": "Importing from Excel is not available yet. Add participants one by one, or ask whoever set up the event to import the list."
+      "importExcelUnavailable": "Importing from Excel is not available yet. Add participants one by one, or ask whoever set up the event to import the list.",
+      "confirmDoneUnfinished": "Not finished with {{name}}: {{jurors}}. The result will leave out anyone who has not scored every question. Complete anyway?",
+      "reopen": "Reopen",
+      "reopenAria": "Reopen {{name}}",
+      "confirmReopen": "Reopen {{name}}? They become the active participant again, and the score is hidden until they are completed. Pages and marks are kept."
     },
     "jury": {
       "title": "Jury Management",
@@ -624,17 +617,18 @@
   },
   "login": {
     "title": "Enter Access Code",
-    "subtitle": "Please enter the event password to continue",
+    "subtitle": "Enter your access code to continue",
     "password": "Password",
     "button": "Enter",
     "loggingIn": "Verifying...",
-    "error": "Invalid password. Please try again.",
+    "error": "This is not a code for this event. Check it and try again.",
     "noEvent": "No event selected. Choose an event before entering the access code.",
     "accessEvent": "Access {{event}}",
     "enterCodeFor": "Enter the access code for {{event}}",
     "accessCode": "Event Access Code",
     "contactAdmin": "Contact admin for authentication",
-    "back": "Back to Event Selection"
+    "back": "Back to Event Selection",
+    "failed": "The code could not be checked. {{reason}}"
   },
   "eventSelector": {
     "title": "Event Selection",
@@ -660,5 +654,25 @@
     "noEventSelected": "No event selected.",
     "failClosedTitle": "This event has no valid evaluation config",
     "failClosedBody": "Event \"{{eventId}}\" cannot be scored, randomized, or exported until it is provisioned with a valid EvaluationConfig. No default config or category is used as a fallback."
+  },
+  "accessCodes": {
+    "title": "Access codes",
+    "description": "Organisers use one code and jurors the other. The juror code opens only the jury, big screen and Quran pages.",
+    "organiser": "Organiser code",
+    "juror": "Juror code",
+    "show": "Show codes",
+    "replace": {
+      "organiser": "Replace organiser code",
+      "juror": "Replace juror code"
+    },
+    "confirmReplace": {
+      "organiser": "Replace the organiser code? Every other organiser, and every screen opened with it, has to enter the new code.",
+      "juror": "Replace the juror code? Every juror has to enter the new code. Marks that have not been saved yet are lost."
+    },
+    "replaced": "The code was replaced",
+    "failed": "The access codes could not be loaded or changed",
+    "createdTitle": "The event was created. Write down its codes.",
+    "createdHint": "You need the organiser code to open the event. Both codes are also shown in Admin, under Event Management.",
+    "openEvent": "Open event"
   }
 }

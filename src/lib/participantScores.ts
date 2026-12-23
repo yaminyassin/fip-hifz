@@ -1,5 +1,5 @@
 import type { EventEvaluationConfigV2, QuestionTypeDefinition } from "@/evaluation/types";
-import type { ParticipantWithScores } from "@/hooks/useParticipants";
+import type { ParticipantWithScores } from "@/evaluation/participantScoring";
 
 type Scored = Pick<ParticipantWithScores, "juryIds" | "juryResults">;
 

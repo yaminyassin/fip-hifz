@@ -126,7 +126,7 @@ test.describe("/jury: state synchronisation", () => {
     await expect(page.getByTestId("score-input-Judge Correction")).toContainText("1");
   });
 
-  test("drawing new pages for the same participant clears the marks for the old ones", async ({
+  test("new pages for the same participant start without marks, and new marks replace the old", async ({
     page,
   }) => {
     await page.goto(`/jury?event=${EVENT_ID}`);
@@ -139,8 +139,19 @@ test.describe("/jury: state synchronisation", () => {
     });
     await expect(page.getByRole("button", { name: "Q1 Page 30" })).toBeVisible();
 
-    await expect.poll(async () => (await fetchScores(FIRST_PARTICIPANT)).length).toBe(0);
-    await expect(page.getByTestId("score-input-Judge Correction")).toContainText("0");
+    const input = page.getByTestId("score-input-Judge Correction");
+    await expect(input).toContainText("0");
+
+    await page.getByRole("button", { name: "Judge Correction Increase score" }).click();
+    await page.getByRole("button", { name: "Judge Correction Increase score" }).click();
+    await expect
+      .poll(async () =>
+        (await fetchScores(FIRST_PARTICIPANT)).map((score) => [
+          score.data().pageNumber,
+          score.data().values.hifdh.judge_correction,
+        ])
+      )
+      .toEqual([[30, 2]]);
   });
 
   test("an unsaved edit stays with its question when the organiser moves to the next one", async ({
@@ -191,6 +202,7 @@ test.describe("/jury: state synchronisation", () => {
   }) => {
     await updateDoc(juryRef(), { hasFinishedEvaluating: true, currentQuestion: 2 });
 
+    await seedAuthenticatedSession(page, { eventId: EVENT_ID, role: "organiser" });
     await page.goto(`/admin?event=${EVENT_ID}`);
     await page
       .getByRole("row", { name: /Bilal Rahman/ })

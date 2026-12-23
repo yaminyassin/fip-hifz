@@ -1,18 +1,11 @@
-import {
-  createContext,
-  use,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
-import type { LoadEvaluationConfigResult } from "@/evaluation/eventDescriptor";
+import { createContext, use, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import type {
   EventEvaluationConfigV2,
   EventEvaluationDescriptorV2,
 } from "@/evaluation/types";
+import { useLive } from "@/hooks/useLive";
 import { rememberLastEvent } from "@/lib/eventIdentity";
-import { subscribeToEvaluationConfig } from "@/services/evaluationConfig";
+import { liveSources } from "@/services/liveSources";
 
 export type EvaluationConfigStatus = "idle" | "loading" | "ready" | "failClosed";
 
@@ -44,36 +37,22 @@ function subscribeToOnline(onChange: () => void) {
   };
 }
 
-interface LoadedConfig {
-  eventId: string;
-  result: LoadEvaluationConfigResult;
-}
-
 interface EventProviderProps {
   currentEvent: string | null;
   children: ReactNode;
 }
 
 export const EventProvider = ({ currentEvent, children }: EventProviderProps) => {
-  const [loadedConfig, setLoadedConfig] = useState<LoadedConfig | null>(null);
-  const [isServerReachable, setIsServerReachable] = useState(true);
   const isOnline = useSyncExternalStore(subscribeToOnline, () => navigator.onLine);
-
-  // Derived from the event the config was loaded FOR, so there is no frame in
-  // which the previous event's config is paired with a new event.
-  const result = loadedConfig?.eventId === currentEvent ? loadedConfig.result : null;
+  const { data: live } = useLive(currentEvent ? liveSources.evaluationConfig(currentEvent) : null);
+  const result = live?.result ?? null;
   const ready = result?.status === "ready" ? result : null;
   const evaluationConfigStatus: EvaluationConfigStatus = !currentEvent
     ? "idle"
     : (result?.status ?? "loading");
 
   useEffect(() => {
-    if (!currentEvent) return;
-    rememberLastEvent(currentEvent);
-    return subscribeToEvaluationConfig(currentEvent, {
-      onResult: (loaded) => setLoadedConfig({ eventId: currentEvent, result: loaded }),
-      onConnectionChange: setIsServerReachable,
-    });
+    if (currentEvent) rememberLastEvent(currentEvent);
   }, [currentEvent]);
 
   return (
@@ -84,7 +63,7 @@ export const EventProvider = ({ currentEvent, children }: EventProviderProps) =>
         evaluationConfig: ready?.config ?? null,
         evaluationDescriptor: ready?.descriptor ?? null,
         evaluationConfigError: result?.status === "failClosed" ? result.reason : null,
-        isConnected: isOnline && (currentEvent === null || isServerReachable),
+        isConnected: isOnline && live?.isServerReachable !== false,
       }}
     >
       {children}

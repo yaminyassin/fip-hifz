@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { normaliseAccessCode } from "@/lib/accessCode";
+import { describeError } from "@/lib/describeError";
+import { WrongCodeError } from "@/services/eventAccess";
 import { formatEventName } from "@/lib/formatEventName";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -25,7 +28,7 @@ export function Login() {
 
   const loginMutation = useMutation({
     mutationFn: async (event: string) => {
-      await login(event, password);
+      await login(event, normaliseAccessCode(password));
       return event;
     },
     retry: false,
@@ -41,7 +44,9 @@ export function Login() {
   const error = !eventId
     ? t("login.noEvent")
     : loginMutation.isError
-      ? t("login.error")
+      ? loginMutation.error instanceof WrongCodeError
+        ? t("login.error")
+        : t("login.failed", { reason: describeError(loginMutation.error, t) })
       : null;
 
   return (

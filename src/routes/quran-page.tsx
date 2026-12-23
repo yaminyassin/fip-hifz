@@ -4,6 +4,8 @@ import { useActiveParticipant } from "@/hooks/useActiveParticipant";
 import { useTranslation } from "react-i18next";
 import { Loader2, BookOpen, User } from "lucide-react";
 import { LiveUpdatesBanner } from "@/components/ui/LiveUpdatesBanner";
+import { listenAhead } from "@/lib/live";
+import { liveSources } from "@/services/liveSources";
 
 const QuranPageContent = () => {
   const { t } = useTranslation();
@@ -130,5 +132,7 @@ const QuranPage = () => (
 );
 
 export const Route = createFileRoute("/quran-page")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => [liveSources.activeParticipant(eventId)]),
   component: QuranPage,
 });

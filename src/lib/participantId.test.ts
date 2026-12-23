@@ -8,7 +8,7 @@ import {
 describe("generateParticipantId", () => {
   it("uses the same Unicode-aware identity for every participant writer", () => {
     expect(generateParticipantId("Ámina Rahman")).toBe("amina_rahman");
-    expect(generateParticipantId("M.Uzair Dawood")).toBe("m_uzair_dawood");
+    expect(generateParticipantId("Inês Conceição")).toBe("ines_conceicao");
     expect(generateParticipantId("يوسف بن علي")).toBe("يوسف_بن_علي");
   });
 

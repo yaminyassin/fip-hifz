@@ -19,6 +19,10 @@ export interface ScoreInputProps {
   step?: number;
 }
 
+/** 0.1 + 0.2 is 0.30000000000000004: that is what the juror would read, and a
+ * rule for exactly 0.3 would not match it. */
+const withoutBinaryNoise = (value: number) => Number(value.toPrecision(12));
+
 export const ScoreInput = ({
   control,
   label,
@@ -32,15 +36,11 @@ export const ScoreInput = ({
   const { t } = useTranslation();
 
   const handleIncrement = () => {
-    if (value < max) {
-      onChange(Math.min(max, value + step));
-    }
+    if (value < max) onChange(Math.min(max, withoutBinaryNoise(value + step)));
   };
 
   const handleDecrement = () => {
-    if (value > min) {
-      onChange(Math.max(min, value - step));
-    }
+    if (value > min) onChange(Math.max(min, withoutBinaryNoise(value - step)));
   };
 
   return (

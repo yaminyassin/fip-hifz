@@ -2,13 +2,13 @@
   "name": "fip-hifz",
   "private": true,
   "version": "0.0.0",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
   "scripts": {
     "insert-participants": "vpx scripts/import-participants.mts",
-    "get-quran-images": "export GOOGLE_APPLICATION_CREDENTIALS=google-services-key.json && python scripts/get_quran_images.py",
     "dev": "vp dev",
     "build": "vp check && vp build",
     "check": "vp check",
@@ -20,13 +20,14 @@
     "dump-live-event": "vpx scripts/dump-live-event.mts",
     "test:unit": "vp test run",
     "test:e2e": "playwright test",
-    "test:e2e:emulator": "trap 'exit 130' INT; firebase emulators:exec --only firestore --project demo-fip-hifz --config firebase.test.json \"npm run test:e2e\"",
+    "test:e2e:emulator": "trap 'exit 130' INT; firebase emulators:exec --only firestore,auth --project demo-fip-hifz --config firebase.test.json \"npm run test:e2e\"",
     "test:rules": "vp test run --config vitest.rules.config.ts",
     "test:rules:emulator": "trap 'exit 130' INT; firebase emulators:exec --only firestore --project demo-fip-hifz-rules --config firebase.rules.json \"npm run test:rules\"",
     "validate": "vp run --no-bail --log grouped validate:all",
     "journey:up": "bash scripts/journey-up.sh",
     "verify:emulator": "vpx scripts/verify-emulator-event.mts",
-    "restamp-configs": "vpx scripts/restamp-configs.mts"
+    "restamp-configs": "vpx scripts/restamp-configs.mts",
+    "access-codes": "vpx scripts/set-access-codes.mts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.6",

@@ -49,13 +49,15 @@ const ALLOWED_EVENT_SUBCOLLECTIONS = new Set([
   "jury",
   "evaluationScores",
   "juryEvaluationInputs",
+  "access",
+  "members",
 ]);
 
 const ALLOWED_APP_CONFIG_DOCS = new Set([
   "evaluation",
   "evaluation_draft",
-  "auth_settings",
   "previous_questions",
+  "activation",
   "legacy_results",
 ]);
 
@@ -158,19 +160,13 @@ async function main(): Promise<void> {
     `${Object.keys(config.categories).length} categories, ${Object.keys(config.questionTypes).length} question types`
   );
 
-  section("3. Auth settings");
-  const auth = await db
-    .doc(`events/${args.event}/app_config/auth_settings`)
-    .get();
-  check("auth_settings exists", auth.exists);
+  section("3. Access codes");
+  const codes = (await db.doc(`events/${args.event}/access/codes`).get()).data();
   check(
-    "eventPassword is set and is not the self-issued default",
-    typeof auth.data()?.eventPassword === "string" &&
-      auth.data()?.eventPassword.length > 0 &&
-      auth.data()?.eventPassword !== `${args.event}-admin`,
-    auth.data()?.eventPassword === `${args.event}-admin`
-      ? "it IS the self-issued default — useAuth minted this, not the organizer"
-      : ""
+    "has an organiser code and a different juror code",
+    typeof codes?.organiserCode === "string" &&
+      typeof codes.jurorCode === "string" &&
+      codes.organiserCode !== codes.jurorCode
   );
 
   section("4. Document placement");

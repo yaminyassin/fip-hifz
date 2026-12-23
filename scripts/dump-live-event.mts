@@ -1,43 +1,50 @@
 #!/usr/bin/env vpx
-import { initializeApp } from "firebase/app";
-import { getFirestore, doc, getDoc, collection, getDocs } from "firebase/firestore";
-process.loadEnvFile(new URL("../.env", import.meta.url));
+/**
+ * Prints an event with its participants and jury. Reads only.
+ *
+ *   GOOGLE_APPLICATION_CREDENTIALS=key.json \
+ *     npm run dump-live-event -- --project fip-hifz --event <id>
+ *
+ * With FIRESTORE_EMULATOR_HOST set it reads the emulator.
+ */
+import { parseArgs } from "node:util";
+import { applicationDefault, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 
-const eventId = process.argv[2] ?? "ahlul-quran-international-competition---mozambique";
-
-const app = initializeApp({
-  apiKey: process.env.VITE_FIREBASE_API_KEY,
-  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.VITE_FIREBASE_APP_ID,
+const { values: args } = parseArgs({
+  options: { project: { type: "string" }, event: { type: "string" } },
 });
-const db = getFirestore(app);
+if (!args.project || !args.event) throw new Error("--project and --event are required");
 
-const events = await getDocs(collection(db, "events"));
+initializeApp(
+  process.env.FIRESTORE_EMULATOR_HOST
+    ? { projectId: args.project }
+    : { credential: applicationDefault(), projectId: args.project }
+);
+const db = getFirestore();
+const eventRef = db.doc(`events/${args.event}`);
+
+const events = await db.collection("events").get();
 console.log("EVENTS:", events.docs.map((d) => d.id));
 
-const event = await getDoc(doc(db, "events", eventId));
+const event = await eventRef.get();
 console.log("\nEVENT DOC:", JSON.stringify(event.data(), null, 2));
 
-const cfg = await getDoc(doc(db, "events", eventId, "app_config", "evaluation"));
-console.log("\nCONFIG EXISTS:", cfg.exists());
-if (cfg.exists()) console.log(JSON.stringify(cfg.data(), null, 2));
+const cfg = await eventRef.collection("app_config").doc("evaluation").get();
+console.log("\nCONFIG EXISTS:", cfg.exists);
+if (cfg.exists) console.log(JSON.stringify(cfg.data(), null, 2));
 
-const participants = await getDocs(collection(db, "events", eventId, "participants"));
+const participants = await eventRef.collection("participants").get();
 console.log(`\nPARTICIPANTS (${participants.size}):`);
 for (const p of participants.docs) {
   const d = p.data();
   console.log(` - ${p.id} | ${d.name} | cat=${d.category} | sched=${d.scheduled} | q=${JSON.stringify(d.assignedQuestions)}`);
 }
 
-const jury = await getDocs(collection(db, "events", eventId, "jury"));
+const jury = await eventRef.collection("jury").get();
 console.log(`\nJURY (${jury.size}):`, jury.docs.map((d) => `${d.id}:${d.data().name}`));
 
 for (const c of ["evaluationScores", "juryEvaluationInputs"]) {
-  const snap = await getDocs(collection(db, "events", eventId, c));
-  console.log(`${c}: ${snap.size} docs`);
+  const count = await eventRef.collection(c).count().get();
+  console.log(`${c}: ${count.data().count} docs`);
 }
-
-process.exit(0);

@@ -9,8 +9,17 @@ import { JuryScoringPanel } from "@/components/ui/JuryScoringPanel";
 import { EvaluationConfigGate } from "@/components/EvaluationConfigGate";
 import { LiveUpdatesBanner } from "@/components/ui/LiveUpdatesBanner";
 import { JuryQuranSheet } from "@/components/ui/JuryQuranSheet";
+import { useEvent } from "@/contexts/EventContext";
+import { readJurySession } from "@/lib/eventIdentity";
+import { listenAhead } from "@/lib/live";
+import { liveSources } from "@/services/liveSources";
 
 function RouteComponent() {
+  const { currentEvent } = useEvent();
+  return <JuryStation key={currentEvent} />;
+}
+
+function JuryStation() {
   const { t } = useTranslation();
   const { data: participant } = useActiveParticipant();
 
@@ -19,7 +28,7 @@ function RouteComponent() {
     isChecking,
     juryId,
     juryMember,
-    handleLoginSuccess,
+    handleLogin,
     handleLogout,
   } = useJuryAuth();
 
@@ -36,7 +45,7 @@ function RouteComponent() {
   }
 
   if (!isAuthenticated) {
-    return <JuryLogin onLoginSuccess={handleLoginSuccess} />;
+    return <JuryLogin onLogin={handleLogin} />;
   }
 
   return (
@@ -68,5 +77,13 @@ function RouteComponent() {
 }
 
 export const Route = createFileRoute("/jury")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => {
+    const juryId = readJurySession(eventId);
+    return [
+      liveSources.activeParticipant(eventId),
+      juryId ? liveSources.juror(eventId, juryId) : liveSources.juryMembers(eventId),
+    ];
+  }),
   component: RouteComponent,
 });

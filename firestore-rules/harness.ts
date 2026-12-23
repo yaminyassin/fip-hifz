@@ -4,14 +4,14 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { Timestamp, type Firestore } from "firebase/firestore";
+import { Timestamp, doc, setDoc, type Firestore } from "firebase/firestore";
 
 /**
  * These tests have an emulator of their own on port 8085 (firebase.rules.json);
  * 8080 is the browser tests' and 8082 the one of journey-up.sh.
  *
- * Clients are not signed in: the rules check what is written, not who is
- * asking.
+ * `db()` is an organiser, `jurorDb()` a juror of the same event and
+ * `strangerDb()` somebody who never entered a code.
  */
 
 const PROJECT_ID = "demo-fip-hifz-rules";
@@ -48,7 +48,20 @@ export async function teardownTestEnv(): Promise<void> {
   cached = null;
 }
 
-export async function db(): Promise<Firestore> {
+async function clientOf(uid: string): Promise<Firestore> {
+  const env = await getTestEnv();
+  return env.authenticatedContext(uid).firestore() as unknown as Firestore;
+}
+
+export const ORGANISER_UID = "organiser-tab";
+export const JUROR_UID = "juror-tab";
+export const STRANGER_UID = "stranger-tab";
+
+export const db = () => clientOf(ORGANISER_UID);
+export const jurorDb = () => clientOf(JUROR_UID);
+export const strangerDb = () => clientOf(STRANGER_UID);
+
+export async function signedOutDb(): Promise<Firestore> {
   const env = await getTestEnv();
   return env.unauthenticatedContext().firestore() as unknown as Firestore;
 }
@@ -65,6 +78,24 @@ export async function seed(
 export async function clearData(): Promise<void> {
   const env = await getTestEnv();
   await env.clearFirestore();
+  await seedAccess(HOME_EVENT_ID);
+}
+
+/** An event that the organiser is logged in to, to create other events from. */
+export const HOME_EVENT_ID = "home-event";
+
+export const codes = { organiserCode: "organisercode1", jurorCode: "jurorcode1234" };
+
+export async function seedAccess(eventId: string): Promise<void> {
+  await seed(async (d) => {
+    const inEvent = (...path: string[]) => doc(d, "events", eventId, ...path);
+    await setDoc(inEvent("access", "codes"), codes);
+    await setDoc(inEvent("members", ORGANISER_UID), {
+      role: "organiser",
+      code: codes.organiserCode,
+    });
+    await setDoc(inEvent("members", JUROR_UID), { role: "juror", code: codes.jurorCode });
+  });
 }
 
 export const EVENT_ID = "rules-test-event";
@@ -90,6 +121,7 @@ export const eventDoc = {
   description: "fixture",
   createdAt: Timestamp.fromMillis(1_760_000_000_000),
   evaluation: descriptor,
+  createdFrom: HOME_EVENT_ID,
 };
 
 export const evaluationConfig = {
@@ -210,7 +242,7 @@ export const juryInputsDoc = {
 export async function seedEvent(overrides?: {
   event?: Record<string, unknown>;
 }): Promise<void> {
-  const { doc, setDoc } = await import("firebase/firestore");
+  await seedAccess(EVENT_ID);
   await seed(async (d) => {
     await setDoc(doc(d, "events", EVENT_ID), {
       ...eventDoc,

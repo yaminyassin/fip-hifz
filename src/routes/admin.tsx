@@ -6,9 +6,13 @@ import { ParticipantStatusTable } from "@/components/ui/ParticipantStatusTable";
 import { LiveUpdatesBanner } from "@/components/ui/LiveUpdatesBanner";
 import { Card } from "@/components/shadcn/card";
 import { useTranslation } from "react-i18next";
+import { AccessCodesCard } from "@/components/ui/AccessCodes";
+import { useEvent } from "@/contexts/EventContext";
 import { Button } from "@/components/shadcn/button";
 import { LazyBoundary } from "@/components/ui/LazyBoundary";
 import { createLazyChunk, scheduleIdlePreload } from "@/lib/lazyChunk";
+import { listenAhead } from "@/lib/live";
+import { liveSources } from "@/services/liveSources";
 
 const participantManagementChunk = createLazyChunk(() =>
   import("@/components/ui/ParticipantManagement").then((m) => ({
@@ -45,11 +49,17 @@ const ADMIN_TAB_CHUNKS = [
 ];
 
 export const Route = createFileRoute("/admin")({
+  loaderDeps: ({ search }) => ({ event: search.event }),
+  loader: listenAhead((eventId) => [
+    liveSources.participants(eventId),
+    liveSources.juryMembers(eventId),
+  ]),
   component: AdminPanel,
 });
 
 function AdminPanel() {
   const { t } = useTranslation();
+  const { currentEvent } = useEvent();
   const [activeTab, setActiveTab] = useState<
     "control" | "participants" | "jury" | "performance" | "events" | "evaluation"
   >("control");
@@ -189,8 +199,10 @@ function AdminPanel() {
             }
             const Tab = eventSelectorChunk.Component;
             return (
-              <div className="max-w-2xl mx-auto">
-                <Tab showAddEvent={true} />
+              <div className="max-w-2xl mx-auto space-y-6">
+                {currentEvent && <AccessCodesCard eventId={currentEvent} />}
+                {/* The rules only accept a new event from the organiser of another. */}
+                <Tab showAddEvent={currentEvent !== null} />
               </div>
             );
           }}

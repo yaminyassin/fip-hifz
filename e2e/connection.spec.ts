@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   query,
   updateDoc,
@@ -92,6 +93,32 @@ test.describe("losing the connection", () => {
     await expect(page.getByText("Ahmad Al-Hafiz")).toBeVisible();
   });
 
+  test("an evaluation only looks finished once the server knows", async ({ page, context }) => {
+    const juror = doc(getEmulatorFirestore(), "events", EVENT_ID, "jury", JURY_ID);
+    const isFinished = async () => (await getDoc(juror)).data()?.hasFinishedEvaluating;
+    await seedAuthenticatedSession(page, { eventId: EVENT_ID, juryId: JURY_ID });
+    await page.goto(`/jury?event=${EVENT_ID}`);
+    await increaseJudgeCorrection(page);
+    await page.getByRole("slider", { name: "Overall Bonus" }).press("ArrowRight");
+    await expect.poll(async () => (await storedScores()).length).toBe(1);
+    await page.getByRole("button", { name: "Q2 Page 76" }).click();
+    await increaseJudgeCorrection(page);
+    await expect.poll(async () => (await storedScores()).length).toBe(2);
+    const finish = page.getByRole("button", { name: /^finish/i });
+    await expect(finish).toBeEnabled();
+
+    await cutFirestore(context);
+    await finish.click();
+    await expect(page.getByRole("button", { name: /saving/i })).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.getByRole("button", { name: /completed/i })).toHaveCount(0);
+    expect(await isFinished()).toBe(false);
+
+    await context.unroute(FIRESTORE);
+    await expect(page.getByRole("button", { name: /completed/i })).toBeVisible(RECONNECT);
+    expect(await isFinished()).toBe(true);
+  });
+
   test("a score given while offline is saved once the connection is back", async ({
     page,
     context,
@@ -99,7 +126,8 @@ test.describe("losing the connection", () => {
     await resetJury();
     await seedAuthenticatedSession(page, { eventId: EVENT_ID, juryId: JURY_ID });
     await page.goto(`/jury?event=${EVENT_ID}`);
-    await expect(page.getByText("Judge Correction")).toBeVisible();
+    // Without a connection the form stays locked until the stored marks are read.
+    await expect(page.getByRole("button", { name: /judge correction increase/i })).toBeEnabled();
 
     await context.setOffline(true);
     await expect(page.getByTestId("connection-lost-banner")).toBeVisible();

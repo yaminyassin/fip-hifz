@@ -69,8 +69,8 @@ async function buildFixtureWrites(
 
   writes.push([eventPath("app_config", "evaluation"), { ...config }]);
   writes.push([
-    eventPath("app_config", "auth_settings"),
-    { eventPassword: "demo", createdAt: FIXED_TIMESTAMP },
+    eventPath("access", "codes"),
+    { organiserCode: "demoorganiser", jurorCode: "demojurorcode" },
   ]);
 
   writes.push([
@@ -348,7 +348,8 @@ async function main(): Promise<void> {
   }
   const [host, port = "8080"] = emulatorHost.split(":");
   const firestore = getFirestore(initializeApp({ apiKey: "test-api-key", projectId }));
-  connectFirestoreEmulator(firestore, host, Number(port));
+  // The emulator lets "owner" past the rules.
+  connectFirestoreEmulator(firestore, host, Number(port), { mockUserToken: "owner" });
 
   const count = await seedEmulator(firestore, emulatorHost, projectId);
   console.log(`Seeded "${projectId}": event "${EVENT_ID}" (and "unconfigured-event"), ${count} documents.`);

@@ -142,8 +142,6 @@
       "name": "Nome do evento",
       "nameHint": "Por exemplo: Porto 2027",
       "idPreview": "Identificador: {{id}}",
-      "password": "Palavra-passe de administração",
-      "passwordHint": "Necessária para gerir este evento. Não pode ser alterada mais tarde.",
       "descriptionField": "Descrição",
       "action": "Criar evento",
       "creating": "A criar…",

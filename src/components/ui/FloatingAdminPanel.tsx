@@ -1,9 +1,14 @@
 import { Button } from "@/components/shadcn/button";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, CheckCircle2 } from "lucide-react";
+import { useJuryMembers } from "@/hooks/useJuryMembers";
 import { useParticipantsList } from "@/hooks/useParticipantsList";
 import { useMutation } from "@tanstack/react-query";
-import { markParticipantDone, updateActiveQuestion } from "@/services/participants";
+import {
+  markParticipantDone,
+  ParticipantChangedError,
+  updateActiveQuestion,
+} from "@/services/participants";
 import { useEvent } from "@/contexts/EventContext";
 import { cn } from "@/lib/utils";
 import { describeError } from "@/lib/describeError";
@@ -13,18 +18,20 @@ import { Card } from "@/components/shadcn/card";
 export function FloatingAdminPanel() {
   const { t } = useTranslation();
   const { data: participants = [] } = useParticipantsList();
+  const { data: juryMembers } = useJuryMembers();
   const activeParticipant = participants.find((participant) => participant.isActive) ?? null;
   const { currentEvent } = useEvent();
 
   const notifyFailure = (error: Error) => {
     console.error("Error updating the active participant:", error);
+    const name = activeParticipant?.name ?? "";
     notifyError({
       key: NOTIFY_KEYS.participantSave,
       title: t("admin.participants.updateFailedTitle"),
-      description: t("admin.participants.updateFailedDesc", {
-        name: activeParticipant?.name ?? "",
-        reason: describeError(error, t),
-      }),
+      description:
+        error instanceof ParticipantChangedError
+          ? t("admin.participants.changedElsewhere")
+          : t("admin.participants.updateFailedDesc", { name, reason: describeError(error, t) }),
     });
   };
 
@@ -57,6 +64,22 @@ export function FloatingAdminPanel() {
   const currentIndex = questions.indexOf(activeQuestion);
   const prevPage = questions[currentIndex - 1];
   const nextPage = questions[currentIndex + 1];
+
+  const handleMarkDone = () => {
+    const unfinished = juryMembers?.filter((jury) => jury.isActive && !jury.hasFinishedEvaluating);
+    if (
+      unfinished?.length &&
+      !window.confirm(
+        t("admin.participants.confirmDoneUnfinished", {
+          name: activeParticipant.name,
+          jurors: unfinished.map(({ name }) => name).join(", "),
+        })
+      )
+    ) {
+      return;
+    }
+    markParticipantDoneMutation.mutate(participantId);
+  };
 
   return (
     <div className="fixed bottom-4 right-4 z-40 w-96 max-w-[calc(100vw-2rem)]">
@@ -95,8 +118,8 @@ export function FloatingAdminPanel() {
               variant="outline"
               size="sm"
               className="text-red-600 hover:text-red-700"
-              onClick={() => markParticipantDoneMutation.mutate(participantId)}
-              disabled={markParticipantDoneMutation.isPending}
+              onClick={handleMarkDone}
+              disabled={markParticipantDoneMutation.isPending || !juryMembers}
             >
               <CheckCircle2 className="mr-2 h-4 w-4" />
               {t("common.markDone")}

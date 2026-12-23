@@ -14,6 +14,7 @@ import {
   db,
   seed,
   seedEvent,
+  signedOutDb,
   teardownTestEnv,
 } from "./harness";
 
@@ -23,7 +24,7 @@ beforeEach(clearData);
 describe("path reachability", () => {
   it("allows listing /events — EventSelector's first screen depends on it", async () => {
     await seedEvent();
-    const client = await db();
+    const client = await signedOutDb();
     await assertSucceeds(getDocs(collection(client, "events")));
   });
 

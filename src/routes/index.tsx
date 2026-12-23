@@ -66,16 +66,17 @@ function Home() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { event } = Route.useSearch();
-  const { isEventAuthenticated, logout } = useAuth();
+  const { roleIn, logout } = useAuth();
 
-  const eventId = event && isEventAuthenticated(event) ? event : null;
+  const role = event ? roleIn(event) : null;
+  const eventId = event && role ? event : null;
 
   const handleLogout = (loggedOutEvent: string) => {
     logout(loggedOutEvent);
     void navigate({ to: "/" });
   };
 
-  const bentoItems: BentoItem[] = [
+  const allItems: BentoItem[] = [
     {
       title: t("menu.bigScreen"),
       description: t("menu.bigScreenDesc"),
@@ -137,6 +138,10 @@ function Home() {
       className: "md:col-span-1 row-span-1",
     },
   ];
+  const bentoItems =
+    role === "juror"
+      ? allItems.filter(({ to }) => to === "/jury" || to === "/big-screen" || to === "/quran-page")
+      : allItems;
 
   return (
     <div className="min-h-screen bg-linear-to-b from-background to-muted p-6 md:p-12">

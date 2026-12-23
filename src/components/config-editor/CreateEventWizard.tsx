@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/shadcn/button";
+import { useEvent } from "@/contexts/EventContext";
+import type { AccessCodes } from "@/services/eventAccess";
 import { createEvent, type CreateEventParams } from "@/services/eventProvisioning";
 import { slugifyEventId } from "@/lib/slugifyEventId";
 import { describeError } from "@/lib/describeError";
@@ -29,33 +31,32 @@ export function CreateEventWizard({
   onCreated,
   onCancel,
 }: {
-  onCreated: (eventId: string) => void;
+  onCreated: (eventId: string, codes: AccessCodes) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const { currentEvent } = useEvent();
   const [step, setStep] = useState<Step>("identity");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [password, setPassword] = useState("");
 
   const eventId = slugifyEventId(name);
   const editor = useConfigEditor(undefined, `${eventId || "event"}-v1`);
   const { draft, dispatch, errors, isDeriving } = editor;
 
-  const identityComplete =
-    eventId.length > 0 && name.trim().length > 0 && password.length > 0;
+  const identityComplete = eventId.length > 0 && name.trim().length > 0;
 
   const create = useMutation({
     mutationFn: (event: CreateEventParams) => createEvent(event),
     // Creating is not idempotent: a retry after a lost response would report
     // "already exists" for the event it just created.
     retry: false,
-    onSuccess: (_config, event) => {
+    onSuccess: (codes, event) => {
       notifySuccess({
         key: NOTIFY_KEYS.configPublish,
         title: t("configEditor.create.success", { name: event.name }),
       });
-      onCreated(event.eventId);
+      onCreated(event.eventId, codes);
     },
     onError: (error) => {
       notifyError({
@@ -66,14 +67,16 @@ export function CreateEventWizard({
     },
   });
 
-  const handleCreate = () =>
+  const handleCreate = () => {
+    if (!currentEvent) return;
     create.mutate({
       eventId,
       name: name.trim(),
       description: description.trim(),
-      eventPassword: password,
+      createdFrom: currentEvent,
       draft: { ...draft, configVersion: `${eventId}-v1` },
     });
+  };
 
   return (
     <div className="flex flex-col gap-4" data-testid="create-event-wizard">
@@ -91,7 +94,7 @@ export function CreateEventWizard({
           <Button
             size="sm"
             data-testid="create-event-submit"
-            disabled={!identityComplete || !editor.canPublish || create.isPending}
+            disabled={!currentEvent || !identityComplete || !editor.canPublish || create.isPending}
             onClick={handleCreate}
           >
             {create.isPending
@@ -149,13 +152,6 @@ export function CreateEventWizard({
                 ? t("configEditor.create.idPreview", { id: eventId })
                 : t("configEditor.create.nameHint")
             }
-          />
-          <TextField
-            label={t("configEditor.create.password")}
-            value={password}
-            testId="create-event-password"
-            onChange={setPassword}
-            hint={t("configEditor.create.passwordHint")}
           />
           <TextField
             label={t("configEditor.create.descriptionField")}

@@ -1,67 +1,46 @@
 // @vitest-environment jsdom
 
-import { createElement, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const eventContext = vi.hoisted(() => ({
   currentEvent: "event-one" as string | null,
   evaluationConfig: null as unknown,
 }));
 
-const firestoreHarness = vi.hoisted(() => ({
-  listeners: [] as Array<{
-    next: (snapshot: { docs: Array<{ id: string; data: () => unknown }> }) => void;
-    error: (error: Error) => void;
-  }>,
-}));
+interface FakeListener {
+  next: (snapshot: unknown) => void;
+  error: (error: Error) => void;
+}
+
+const opened = vi.hoisted(() => new Map<string, FakeListener>());
 
 vi.mock("@/lib/firebase", () => ({ firestore: {} }));
-vi.mock("@/contexts/EventContext", () => ({
-  useEvent: () => eventContext,
+vi.mock("@/contexts/EventContext", () => ({ useEvent: () => eventContext }));
+vi.mock("firebase/firestore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("firebase/firestore")>()),
+  collection: (_firestore: unknown, path: string) => ({ path }),
 }));
-vi.mock("firebase/firestore", async () => {
-  const actual = await vi.importActual<typeof import("firebase/firestore")>(
-    "firebase/firestore"
-  );
-  return {
-    ...actual,
-    collection: vi.fn((_firestore, path: string) => ({ path })),
-    query: vi.fn((reference) => reference),
-  };
-});
 vi.mock("@/lib/listen", () => ({
-  listen: vi.fn((_reference, next, error) => {
-    firestoreHarness.listeners.push({ next, error });
-    return vi.fn();
-  }),
+  listen: ({ path }: { path: string }, next: FakeListener["next"], error: FakeListener["error"]) => {
+    opened.set(path, { next, error });
+    return () => opened.delete(path);
+  },
 }));
 
 import { Timestamp } from "firebase/firestore";
-import {
-  buildDefaultAdjustmentValues,
-  computeAssignmentHash,
-} from "@/evaluation/configHelpers";
 import { buildTrialWeightedConfig } from "@/evaluation/__tests__/fixtures";
-import type { EventEvaluationConfigV2 } from "@/evaluation/types";
+import { computeAssignmentHash } from "@/evaluation/configHelpers";
 import type { Participant } from "@/models/models";
-import {
-  clearScoringStores,
-  computeParticipantScoring,
-  useParticipants,
-  type ParticipantWithScores,
-  type RawEvaluationScoreDoc,
-  type RawJuryEvaluationInputsDoc,
-} from "./useParticipants";
-import { cleanupAllListeners } from "./useFirestoreListener";
-import { IncrementalScoringStore } from "./incrementalScoring";
-import { liveQueries } from "./liveQueries";
-import { useListenerError } from "./useLiveQuery";
+import { closeLive } from "@/lib/live";
+import { useLiveError } from "./useLive";
+import { useParticipants } from "./useParticipants";
 
-const participant: Participant = {
-  id: "participant-one",
-  name: "Participant One",
+const config = buildTrialWeightedConfig();
+
+const participant = (id: string): Participant => ({
+  id,
+  name: id,
   age: 14,
   country: "Portugal",
   category: "S",
@@ -69,838 +48,151 @@ const participant: Participant = {
   scheduled: "S1",
   isDone: true,
   isActive: false,
-  flag: "🇵🇹",
+  flag: "",
   parentsName: "",
   phoneNum: "",
-  email: "",
-  assignedQuestions: [10, 20],
+  assignedQuestions: [42, 48],
   activeQuestion: 0,
-};
+});
 
-function zeroQuestionValues() {
-  return {
-    accuracy: { x: 0, y: 0 },
-    delivery: { z: 0 },
-  };
-}
-
-async function scoreFixture(
-  config: EventEvaluationConfigV2,
-  questionNumber: number,
-  overrides: Partial<RawEvaluationScoreDoc> = {}
-): Promise<RawEvaluationScoreDoc> {
-  const assignmentHash = await computeAssignmentHash(
-    participant.id,
-    participant.category,
-    participant.assignedQuestions
-  );
-  return {
+async function marks(participantId: string, x: number) {
+  const assignmentHash = await computeAssignmentHash(participantId, "S", [42, 48]);
+  return [42, 48].map((pageNumber, index) => ({
     schemaVersion: 2,
-    participantId: participant.id,
+    participantId,
     juryId: "jury-one",
-    questionNumber,
-    pageNumber: participant.assignedQuestions[questionNumber - 1],
-    categoryId: participant.category,
+    questionNumber: index + 1,
+    pageNumber,
+    categoryId: "S",
     configVersion: config.configVersion,
     scoringFingerprint: config.scoringFingerprint,
     algorithmVersion: config.algorithmVersion,
     assignmentHash,
-    values: zeroQuestionValues(),
+    values: { accuracy: { x, y: 0 }, delivery: { z: 0 } },
     source: { kind: "nativeV2" },
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
-    ...overrides,
-  };
+  }));
 }
 
-async function adjustmentFixture(
-  config: EventEvaluationConfigV2,
-  overrides: Partial<RawJuryEvaluationInputsDoc> = {}
-): Promise<RawJuryEvaluationInputsDoc> {
-  const assignmentHash = await computeAssignmentHash(
-    participant.id,
-    participant.category,
-    participant.assignedQuestions
+type Change = { type: "added" | "modified" | "removed"; id: string; data?: unknown };
+
+/** What Firestore delivers: the ids there are now, and what changed. */
+function deliver(eventId: string, name: string, ids: readonly string[], changes: Change[]) {
+  opened.get(`events/${eventId}/${name}`)?.next({
+    docs: ids.map((id) => ({ id })),
+    docChanges: () =>
+      changes.map(({ type, id, data }) => ({ type, doc: { id, data: () => data } })),
+  });
+}
+
+const deliverAll = (eventId: string, name: string, documents: readonly { id: string }[]) =>
+  deliver(
+    eventId,
+    name,
+    documents.map(({ id }) => id),
+    documents.map(({ id, ...data }) => ({ type: "added", id, data }))
   );
-  return {
-    schemaVersion: 2,
-    participantId: participant.id,
-    juryId: "jury-one",
-    categoryId: participant.category,
-    configVersion: config.configVersion,
-    scoringFingerprint: config.scoringFingerprint,
-    algorithmVersion: config.algorithmVersion,
-    assignmentHash,
-    values: buildDefaultAdjustmentValues(config),
-    source: { kind: "nativeV2" },
-    createdAt: Timestamp.now(),
-    updatedAt: Timestamp.now(),
-    ...overrides,
-  };
-}
 
-describe("computeParticipantScoring provenance", () => {
-  it("ignores scores from a previous category or assignment", async () => {
-    const config = buildTrialWeightedConfig();
-    const mismatchedScores: RawEvaluationScoreDoc[] = [
-      await scoreFixture(config, 1, { categoryId: "OLD_CATEGORY" }),
-      await scoreFixture(config, 2, { assignmentHash: "old-assignment" }),
-    ];
+const asDocuments = (values: readonly object[]) =>
+  values.map((value, index) => ({ id: `mark-${index}`, ...value }));
 
-    const result = await computeParticipantScoring(
-      participant,
-      mismatchedScores,
-      [],
-      config
-    );
-    expect(result.finalScore).toBe(-1);
-    expect(result.juryIds).toEqual([]);
-    expect(result.scoringError).toBeUndefined();
-  });
-
-  it("accepts a complete jury only when every score has current provenance", async () => {
-    const config = buildTrialWeightedConfig();
-    const result = await computeParticipantScoring(
-      participant,
-      [await scoreFixture(config, 1), await scoreFixture(config, 2)],
-      [],
-      config
-    );
-    expect(result.finalScore).toBeGreaterThanOrEqual(0);
-    expect(result.juryIds).toEqual(["jury-one"]);
-  });
-
-  it("omits an incomplete jury but still scores the complete one", async () => {
-    const config = buildTrialWeightedConfig();
-    const result = await computeParticipantScoring(
-      participant,
-      [
-        await scoreFixture(config, 1, { juryId: "jury-one" }),
-        await scoreFixture(config, 2, { juryId: "jury-one" }),
-        await scoreFixture(config, 1, { juryId: "jury-two" }),
-      ],
-      [],
-      config
-    );
-    expect(result.scoringError).toBeUndefined();
-    expect(result.juryIds).toEqual(["jury-one"]);
-    expect(result.finalScore).toBeGreaterThanOrEqual(0);
-  });
-
-  it("fails closed on a complete jury whose values are out of range", async () => {
-    const config = buildTrialWeightedConfig();
-    const result = await computeParticipantScoring(
-      participant,
-      [
-        await scoreFixture(config, 1, {
-          values: { accuracy: { x: 999, y: 0 }, delivery: { z: 0 } },
-        }),
-        await scoreFixture(config, 2),
-      ],
-      [],
-      config
-    );
-    expect(result.finalScore).toBe(-1);
-    expect(result.scoringError).toContain('invalid evaluation for jury "jury-one"');
-  });
-
-  it("rejects a malformed boundary document instead of scoring it", async () => {
-    const config = buildTrialWeightedConfig();
-    const malformed = {
-      ...await scoreFixture(config, 1),
-      schemaVersion: 1,
-    };
-
-    const result = await computeParticipantScoring(
-      participant,
-      [malformed, await scoreFixture(config, 2)],
-      [],
-      config
-    );
-    expect(result.finalScore).toBe(-1);
-    expect(result.juryIds).toEqual([]);
-    expect(result.scoringError).toContain("schemaVersion must be 2");
-  });
-
-  it("rejects fields outside the exact V2 score boundary", async () => {
-    const config = buildTrialWeightedConfig();
-    const result = await computeParticipantScoring(
-      participant,
-      [{ ...await scoreFixture(config, 1), legacyScore: 100 }, await scoreFixture(config, 2)],
-      [],
-      config
-    );
-    expect(result.finalScore).toBe(-1);
-    expect(result.scoringError).toContain("fields do not match the V2 boundary");
-  });
-
-  it("rejects a current score whose page does not match the assigned question", async () => {
-    const config = buildTrialWeightedConfig();
-    const result = await computeParticipantScoring(
-      participant,
-      [
-        await scoreFixture(config, 1, { pageNumber: 999 }),
-        await scoreFixture(config, 2),
-      ],
-      [],
-      config
-    );
-    expect(result.finalScore).toBe(-1);
-    expect(result.scoringError).toContain("does not match assigned page");
-  });
-
-  it("blocks a duplicate score logical key", async () => {
-    const config = buildTrialWeightedConfig();
-    const firstQuestion = await scoreFixture(config, 1);
-    const result = await computeParticipantScoring(
-      participant,
-      [firstQuestion, { ...firstQuestion }, await scoreFixture(config, 2)],
-      [],
-      config
-    );
-    expect(result.finalScore).toBe(-1);
-    expect(result.juryIds).toEqual([]);
-    expect(result.scoringError).toContain("duplicate evaluation score documents");
-  });
-
-  it("blocks a duplicate adjustment logical key", async () => {
-    const config = buildTrialWeightedConfig();
-    const adjustment = await adjustmentFixture(config);
-    const result = await computeParticipantScoring(
-      participant,
-      [await scoreFixture(config, 1), await scoreFixture(config, 2)],
-      [adjustment, { ...adjustment }],
-      config
-    );
-    expect(result.finalScore).toBe(-1);
-    expect(result.juryIds).toEqual([]);
-    expect(result.scoringError).toContain("duplicate jury evaluation input documents");
-  });
+beforeEach(() => {
+  eventContext.currentEvent = "event-one";
+  eventContext.evaluationConfig = config;
 });
 
-function snapshotDocument(id: string, data: unknown) {
-  return { id, data: () => data };
-}
-
-function participantDocumentData(value: Participant) {
-  const data: Partial<Participant> = { ...value };
-  delete data.id;
-  return data;
-}
-
-describe("useParticipants event generation", () => {
-  beforeEach(() => {
-    firestoreHarness.listeners.length = 0;
-    eventContext.currentEvent = "event-one";
-    eventContext.evaluationConfig = buildTrialWeightedConfig();
-  });
-
-  it("does not publish stale event work over a new event scoring error", async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: queryClient }, children);
-
-    const { rerender, unmount } = renderHook(() => useParticipants(), { wrapper });
-    expect(firestoreHarness.listeners).toHaveLength(3);
-
-    act(() => {
-      firestoreHarness.listeners[0].next({
-        docs: [snapshotDocument(participant.id, participantDocumentData(participant))],
-      });
-    });
-
-    eventContext.currentEvent = "event-two";
-    rerender();
-    expect(firestoreHarness.listeners).toHaveLength(6);
-
-    const eventTwoParticipant = { ...participant, id: "participant-two" };
-    act(() => {
-      firestoreHarness.listeners[3].next({
-        docs: [
-          snapshotDocument(
-            eventTwoParticipant.id,
-            participantDocumentData(eventTwoParticipant)
-          ),
-        ],
-      });
-      firestoreHarness.listeners[4].next({
-        docs: [
-          snapshotDocument("malformed-score", {
-            participantId: eventTwoParticipant.id,
-            schemaVersion: 1,
-          }),
-        ],
-      });
-      firestoreHarness.listeners[5].next({ docs: [] });
-    });
-
-    await waitFor(() => {
-      const current = queryClient.getQueryData(liveQueries.participants("event-two").queryKey);
-      expect(current?.[0].id).toBe(eventTwoParticipant.id);
-      expect(current?.[0].finalScore).toBe(-1);
-      expect(current?.[0].scoringError).toContain("invalid evaluation score document");
-    });
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-    const oldEvent = queryClient.getQueryData(liveQueries.participants("event-one").queryKey);
-    expect(oldEvent ?? []).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: participant.id })])
-    );
-
-    unmount();
-  });
+afterEach(() => {
+  cleanup();
+  closeLive();
+  vi.restoreAllMocks();
 });
 
-describe("useParticipants listener error surfacing", () => {
-  beforeEach(() => {
-    firestoreHarness.listeners.length = 0;
-    eventContext.currentEvent = "event-one";
-    eventContext.evaluationConfig = buildTrialWeightedConfig();
-  });
-
-  it("exposes a Firestore listener error and clears it for a fresh event", async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: queryClient }, children);
-
-    const { result, rerender, unmount } = renderHook(
-      () => ({
-        participants: useParticipants(),
-        error: useListenerError(),
-      }),
-      { wrapper }
-    );
-    expect(firestoreHarness.listeners).toHaveLength(3);
-    expect(result.current.error).toBeNull();
-
-    act(() => {
-      firestoreHarness.listeners[1].error(new Error("permission-denied"));
-    });
-    await waitFor(() => {
-      expect(result.current.error).toBe("permission-denied");
-    });
-
-    eventContext.currentEvent = "event-two";
-    rerender();
-    await waitFor(() => {
-      expect(result.current.error).toBeNull();
-    });
-
-    unmount();
-  });
-});
-
-describe("IncrementalScoringStore equivalence with full recompute", () => {
-  type DocEntry = { id: string; data: unknown };
-  type DocChangeEntry = { type: "added" | "modified" | "removed"; doc: { id: string; data: () => unknown } };
-
-  const makeSnap = (entries: readonly DocEntry[], changes?: readonly DocChangeEntry[]) => ({
-    docs: entries.map((e) => ({ id: e.id, data: () => e.data })),
-    ...(changes ? { docChanges: () => changes } : {}),
-  });
-
-  const makeDoc = (id: string, data: unknown) => ({ id, data: () => data });
-
-  async function fullRecompute(
-    participants: readonly Participant[],
-    scores: readonly DocEntry[],
-    adjustments: readonly DocEntry[],
-    config: EventEvaluationConfigV2
-  ): Promise<ParticipantWithScores[]> {
-    return Promise.all(
-      participants.map(async (p) => ({
-        ...p,
-        ...(await computeParticipantScoring(
-          p,
-          scores.map((s) => s.data),
-          adjustments.map((a) => a.data),
-          config
-        )),
-      }))
-    );
-  }
-
-  async function scoreFor(
-    p: Participant,
-    config: EventEvaluationConfigV2,
-    juryId: string,
-    questionNumber: number,
-    overrides: Partial<RawEvaluationScoreDoc> = {}
-  ): Promise<RawEvaluationScoreDoc> {
-    const assignmentHash = await computeAssignmentHash(p.id, p.category, p.assignedQuestions);
-    return {
-      schemaVersion: 2,
-      participantId: p.id,
-      juryId,
-      questionNumber,
-      pageNumber: p.assignedQuestions[questionNumber - 1],
-      categoryId: p.category,
-      configVersion: config.configVersion,
-      scoringFingerprint: config.scoringFingerprint,
-      algorithmVersion: config.algorithmVersion,
-      assignmentHash,
-      values: zeroQuestionValues(),
-      source: { kind: "nativeV2" },
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
-      ...overrides,
-    };
-  }
-
-  async function adjustmentFor(
-    p: Participant,
-    config: EventEvaluationConfigV2,
-    juryId: string,
-    bonus = 2
-  ): Promise<RawJuryEvaluationInputsDoc> {
-    const assignmentHash = await computeAssignmentHash(p.id, p.category, p.assignedQuestions);
-    return {
-      schemaVersion: 2,
-      participantId: p.id,
-      juryId,
-      categoryId: p.category,
-      configVersion: config.configVersion,
-      scoringFingerprint: config.scoringFingerprint,
-      algorithmVersion: config.algorithmVersion,
-      assignmentHash,
-      values: { bonus: { b: bonus } },
-      source: { kind: "nativeV2" },
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
-    };
-  }
-
-  it("matches full computeParticipantScoring across edits, deletions, category/assignment changes, malformed docs, and config changes", async () => {
-    let config = buildTrialWeightedConfig();
-    const p1: Participant = { ...participant, id: "p1", name: "Alice", isDone: true };
-    const p2: Participant = {
-      ...participant,
-      id: "p2",
-      name: "Bilal",
-      assignedQuestions: [30, 40],
-      isDone: true,
-    };
-    const p3: Participant = {
-      ...participant,
-      id: "p3",
-      name: "Celine",
-      assignedQuestions: [50, 60],
-      isDone: false,
-    };
-
-    let participants: Participant[] = [p1, p2, p3];
-    let scores: DocEntry[] = [
-      { id: "s1", data: await scoreFor(p1, config, "j1", 1, { values: { accuracy: { x: 1, y: 0 }, delivery: { z: 0 } } }) },
-      { id: "s2", data: await scoreFor(p1, config, "j1", 2) },
-      { id: "s3", data: await scoreFor(p2, config, "j1", 1) },
-      { id: "s4", data: await scoreFor(p2, config, "j1", 2) },
-    ];
-    let adjustments: DocEntry[] = [
-      { id: "a1", data: await adjustmentFor(p1, config, "j1", 3) },
-    ];
-
-    const store = new IncrementalScoringStore("event-eq");
-    store.setConfig(config);
-
-    const assertMatchesFull = async () => {
-      const actual = await store.compute();
-      const expected = await fullRecompute(participants, scores, adjustments, config);
-      expect(actual).toEqual(expected);
-      return actual!;
-    };
-
-    store.applyParticipantsSnapshot(
-      makeSnap(participants.map((p) => ({ id: p.id, data: participantDocumentData(p) })))
-    );
-    store.applyScoresSnapshot(makeSnap(scores));
-    store.applyAdjustmentsSnapshot(makeSnap(adjustments));
-    const initial = await assertMatchesFull();
-
-    const editedS1 = await scoreFor(p1, config, "j1", 1, {
-      values: { accuracy: { x: 2, y: 1 }, delivery: { z: 1 } },
-    });
-    scores = [{ id: "s1", data: editedS1 }, ...scores.slice(1)];
-    store.applyScoresSnapshot(
-      makeSnap(scores, [{ type: "modified", doc: makeDoc("s1", editedS1) }])
-    );
-    const afterScoreEdit = await assertMatchesFull();
-    expect(afterScoreEdit[1]).toBe(initial[1]);
-    expect(afterScoreEdit[2]).toBe(initial[2]);
-
-    const p2Active = { ...p2, activeQuestion: 40, isActive: true };
-    participants = [p1, p2Active, p3];
-    store.applyParticipantsSnapshot(
-      makeSnap(
-        participants.map((p) => ({ id: p.id, data: participantDocumentData(p) })),
-        [{ type: "modified", doc: makeDoc("p2", participantDocumentData(p2Active)) }]
-      )
-    );
-    const afterActiveChange = await assertMatchesFull();
-    expect(afterActiveChange[0]).toBe(afterScoreEdit[0]);
-    expect(afterActiveChange[1].juryResults).toBe(afterScoreEdit[1].juryResults);
-    expect(afterActiveChange[1].activeQuestion).toBe(40);
-
-    adjustments = [];
-    store.applyAdjustmentsSnapshot(
-      makeSnap(adjustments, [{ type: "removed", doc: makeDoc("a1", {}) }])
-    );
-    await assertMatchesFull();
-
-    const dupS3 = await scoreFor(p2Active, config, "j1", 1);
-    scores = [...scores, { id: "s3-dup", data: dupS3 }];
-    store.applyScoresSnapshot(
-      makeSnap(scores, [{ type: "added", doc: makeDoc("s3-dup", dupS3) }])
-    );
-    const afterDup = await assertMatchesFull();
-    expect(afterDup[1].scoringError).toContain("duplicate evaluation score documents");
-
-    scores = scores.filter((s) => s.id !== "s3-dup");
-    store.applyScoresSnapshot(
-      makeSnap(scores, [{ type: "removed", doc: makeDoc("s3-dup", dupS3) }])
-    );
-    const afterDupRemoved = await assertMatchesFull();
-    expect(afterDupRemoved[1].scoringError).toBeUndefined();
-
-    const badGlobal = { schemaVersion: 1 };
-    scores = [...scores, { id: "bad-global", data: badGlobal }];
-    store.applyScoresSnapshot(
-      makeSnap(scores, [{ type: "added", doc: makeDoc("bad-global", badGlobal) }])
-    );
-    const afterBadGlobal = await assertMatchesFull();
-    expect(afterBadGlobal.every((p) => p.finalScore === -1 && p.scoringError)).toBe(true);
-
-    scores = scores.filter((s) => s.id !== "bad-global");
-    store.applyScoresSnapshot(
-      makeSnap(scores, [{ type: "removed", doc: makeDoc("bad-global", badGlobal) }])
-    );
-    await assertMatchesFull();
-
-    const p1Reassigned = { ...p1, assignedQuestions: [11, 22] };
-    participants = [p1Reassigned, p2Active, p3];
-    store.applyParticipantsSnapshot(
-      makeSnap(
-        participants.map((p) => ({ id: p.id, data: participantDocumentData(p) })),
-        [{ type: "modified", doc: makeDoc("p1", participantDocumentData(p1Reassigned)) }]
-      )
-    );
-    const afterReassign = await assertMatchesFull();
-    expect(afterReassign[0].finalScore).toBe(-1);
-
-    const p3BadCat = { ...p3, category: "MISSING_CAT" };
-    participants = [p1Reassigned, p2Active, p3BadCat];
-    store.applyParticipantsSnapshot(
-      makeSnap(
-        participants.map((p) => ({ id: p.id, data: participantDocumentData(p) })),
-        [{ type: "modified", doc: makeDoc("p3", participantDocumentData(p3BadCat)) }]
-      )
-    );
-    const afterBadCat = await assertMatchesFull();
-    expect(afterBadCat[2].scoringError).toContain("MISSING_CAT");
-
-    participants = [p1Reassigned, p2Active];
-    store.applyParticipantsSnapshot(
-      makeSnap(
-        participants.map((p) => ({ id: p.id, data: participantDocumentData(p) })),
-        [{ type: "removed", doc: makeDoc("p3", participantDocumentData(p3BadCat)) }]
-      )
-    );
-    await assertMatchesFull();
-
-    config = {
-      ...buildTrialWeightedConfig(),
-      configVersion: "trial-v2",
-      scoringFingerprint: "new-fingerprint",
-    };
-    store.setConfig(config);
-    const afterConfigChange = await assertMatchesFull();
-    expect(afterConfigChange.every((p) => p.finalScore === -1)).toBe(true);
-  });
-});
-
-describe("useParticipants listener lifecycle, prewarm, and in-flight compute", () => {
-  beforeEach(() => {
-    firestoreHarness.listeners.length = 0;
-    eventContext.currentEvent = "event-one";
-    eventContext.evaluationConfig = buildTrialWeightedConfig();
-  });
-
-  async function validScoresFor(
-    p: Participant,
-    config: EventEvaluationConfigV2,
-    juryId: string,
-    x = 0
-  ) {
-    const assignmentHash = await computeAssignmentHash(p.id, p.category, p.assignedQuestions);
-    return p.assignedQuestions.map((pageNumber, idx) => ({
-      id: `${p.id}_${juryId}_${idx + 1}`,
-      data: {
-        schemaVersion: 2 as const,
-        participantId: p.id,
-        juryId,
-        questionNumber: idx + 1,
-        pageNumber,
-        categoryId: p.category,
-        configVersion: config.configVersion,
-        scoringFingerprint: config.scoringFingerprint,
-        algorithmVersion: config.algorithmVersion,
-        assignmentHash,
-        values: { accuracy: { x, y: 0 }, delivery: { z: 0 } },
-        source: { kind: "nativeV2" as const },
-        createdAt: Timestamp.now(),
-        updatedAt: Timestamp.now(),
-      },
-    }));
-  }
-
-  it("does not rank a reopened participants snapshot against stale scores from closed listeners", async () => {
-    const config = buildTrialWeightedConfig();
-    eventContext.evaluationConfig = config;
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: queryClient }, children);
-
-    const pDone: Participant = { ...participant, id: "p-reopen", isDone: true };
-    const initialScores = await validScoresFor(pDone, config, "jury-one", 0);
-
-    const first = renderHook(() => useParticipants(), { wrapper });
-    expect(firestoreHarness.listeners).toHaveLength(3);
-
-    act(() => {
-      firestoreHarness.listeners[0].next({
-        docs: [snapshotDocument(pDone.id, participantDocumentData(pDone))],
-      });
-      firestoreHarness.listeners[1].next({
-        docs: initialScores.map((s) => snapshotDocument(s.id, s.data)),
-      });
-      firestoreHarness.listeners[2].next({ docs: [] });
-    });
-
-    await waitFor(() => {
-      const data = queryClient.getQueryData(liveQueries.participants("event-one").queryKey);
-      expect(data?.[0].finalScore).toBe(100);
-    });
-    const beforeClose = queryClient.getQueryData(liveQueries.participants("event-one").queryKey);
-
-    first.unmount();
-    cleanupAllListeners(queryClient);
-
-    const updatedParticipant: Participant = { ...pDone, name: "Updated Name" };
-    const updatedScores = await validScoresFor(updatedParticipant, config, "jury-one", 2);
-
-    const second = renderHook(() => useParticipants(), { wrapper });
-    expect(firestoreHarness.listeners).toHaveLength(6);
-
-    act(() => {
-      firestoreHarness.listeners[3].next({
-        docs: [
-          snapshotDocument(
-            updatedParticipant.id,
-            participantDocumentData(updatedParticipant)
-          ),
-        ],
-      });
-    });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      queryClient.getQueryData(liveQueries.participants("event-one").queryKey)
-    ).toBe(beforeClose);
-
-    act(() => {
-      firestoreHarness.listeners[4].next({
-        docs: updatedScores.map((s) => snapshotDocument(s.id, s.data)),
-      });
-    });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      queryClient.getQueryData(liveQueries.participants("event-one").queryKey)
-    ).toBe(beforeClose);
-
-    act(() => {
-      firestoreHarness.listeners[5].next({ docs: [] });
-    });
-    await waitFor(() => {
-      const data = queryClient.getQueryData(liveQueries.participants("event-one").queryKey);
-      expect(data?.[0].name).toBe("Updated Name");
-      expect(data?.[0].finalScore).toBeLessThan(100);
-    });
-
-    second.unmount();
-  });
-
-  it("still publishes an in-flight compute when the triggering component unmounts, so a remount or sibling sees the result", async () => {
-    const config = buildTrialWeightedConfig();
-    eventContext.evaluationConfig = config;
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: queryClient }, children);
-
-    const pDone: Participant = { ...participant, id: "p-inflight", isDone: true };
-    const scores = await validScoresFor(pDone, config, "jury-one", 0);
-
-    const realDigest = crypto.subtle.digest.bind(crypto.subtle);
-    const resolvers: Array<() => void> = [];
-    const digestSpy = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (alg, data) => {
-      const result = await realDigest(alg, data);
-      await new Promise<void>((resolve) => {
-        resolvers.push(resolve);
-      });
-      return result;
-    });
-
-    try {
-      const first = renderHook(() => useParticipants(), { wrapper });
-      const sibling = renderHook(() => useParticipants(), { wrapper });
-      expect(firestoreHarness.listeners).toHaveLength(3);
-
-      act(() => {
-        firestoreHarness.listeners[0].next({
-          docs: [snapshotDocument(pDone.id, participantDocumentData(pDone))],
-        });
-        firestoreHarness.listeners[1].next({
-          docs: scores.map((s) => snapshotDocument(s.id, s.data)),
-        });
-        firestoreHarness.listeners[2].next({ docs: [] });
-      });
-
-      await waitFor(() => {
-        expect(resolvers.length).toBeGreaterThan(0);
-      });
-
-      first.unmount();
-
-      act(() => {
-        while (resolvers.length > 0) resolvers.shift()?.();
-      });
-
-      await waitFor(() => {
-        expect(sibling.result.current.data?.[0].finalScore).toBe(100);
-      });
-
-      sibling.unmount();
-
-      const remounted = renderHook(() => useParticipants(), { wrapper });
-      expect(remounted.result.current.isLoading).toBe(false);
-      expect(remounted.result.current.data?.[0].finalScore).toBe(100);
-      remounted.unmount();
-    } finally {
-      while (resolvers.length > 0) resolvers.shift()?.();
-      digestSpy.mockRestore();
-    }
-  });
-
-  it("drops an in-flight compute if the event is logged out before it resolves", async () => {
-    const config = buildTrialWeightedConfig();
-    eventContext.evaluationConfig = config;
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: queryClient }, children);
-
-    const pDone: Participant = { ...participant, id: "p-logout", isDone: true };
-    const scores = await validScoresFor(pDone, config, "jury-one", 0);
-
-    const realDigest = crypto.subtle.digest.bind(crypto.subtle);
-    const resolvers: Array<() => void> = [];
-    const digestSpy = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (alg, data) => {
-      const result = await realDigest(alg, data);
-      await new Promise<void>((resolve) => {
-        resolvers.push(resolve);
-      });
-      return result;
-    });
-
-    try {
-      const hook = renderHook(() => useParticipants(), { wrapper });
-      act(() => {
-        firestoreHarness.listeners[0].next({
-          docs: [snapshotDocument(pDone.id, participantDocumentData(pDone))],
-        });
-        firestoreHarness.listeners[1].next({
-          docs: scores.map((s) => snapshotDocument(s.id, s.data)),
-        });
-        firestoreHarness.listeners[2].next({ docs: [] });
-      });
-
-      await waitFor(() => {
-        expect(resolvers.length).toBeGreaterThan(0);
-      });
-
-      hook.unmount();
-      cleanupAllListeners(queryClient);
-      clearScoringStores(queryClient, "event-one");
-      queryClient.removeQueries({ queryKey: liveQueries.participants("event-one").queryKey });
-
-      act(() => {
-        while (resolvers.length > 0) resolvers.shift()?.();
-      });
-      await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-
-      expect(queryClient.getQueryData(liveQueries.participants("event-one").queryKey)).toBeUndefined();
-    } finally {
-      while (resolvers.length > 0) resolvers.shift()?.();
-      digestSpy.mockRestore();
-    }
-  });
-
-  it("does not publish unscored placeholders while evaluationConfig is still loading", async () => {
-    const config = buildTrialWeightedConfig();
-    eventContext.evaluationConfig = null;
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: queryClient }, children);
-
-    const pDone: Participant = { ...participant, id: "p-prewarm", isDone: true };
-    const scores = await validScoresFor(pDone, config, "jury-one", 0);
-
-    const { rerender, result, unmount } = renderHook(() => useParticipants(), { wrapper });
-
-    act(() => {
-      firestoreHarness.listeners[0].next({
-        docs: [snapshotDocument(pDone.id, participantDocumentData(pDone))],
-      });
-      firestoreHarness.listeners[1].next({
-        docs: scores.map((s) => snapshotDocument(s.id, s.data)),
-      });
-      firestoreHarness.listeners[2].next({ docs: [] });
-    });
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(queryClient.getQueryData(liveQueries.participants("event-one").queryKey)).toBeUndefined();
+describe("useParticipants", () => {
+  it("scores again with every change, and leaves the others as they were", async () => {
+    const { result } = renderHook(() => useParticipants());
     expect(result.current.isLoading).toBe(true);
 
+    const first = await marks("amina", 0);
+    act(() => {
+      deliverAll("event-one", "participants", [participant("amina"), participant("bilal")]);
+      deliverAll("event-one", "evaluationScores", asDocuments(first));
+    });
+    expect(result.current.isLoading).toBe(true);
+    act(() => deliverAll("event-one", "juryEvaluationInputs", []));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.data?.map(({ name, finalScore }) => [name, finalScore])).toEqual([
+      ["amina", 100],
+      ["bilal", -1],
+    ]);
+
+    const [changed] = await marks("amina", 1);
+    act(() =>
+      deliver("event-one", "evaluationScores", ["mark-0", "mark-1"], [
+        { type: "modified", id: "mark-0", data: changed },
+      ])
+    );
+    await waitFor(() => expect(result.current.data?.[0].finalScore).toBe(98));
+
+    act(() =>
+      deliver("event-one", "evaluationScores", ["mark-1"], [{ type: "removed", id: "mark-0" }])
+    );
+    await waitFor(() => expect(result.current.data?.[0].finalScore).toBe(-1));
+  });
+
+  it("is loading, not unscored, until the config is there", async () => {
+    eventContext.evaluationConfig = null;
+    const { result, rerender } = renderHook(() => useParticipants());
+    const scores = asDocuments(await marks("amina", 0));
+    await act(async () => {
+      deliverAll("event-one", "participants", [participant("amina")]);
+      deliverAll("event-one", "evaluationScores", scores);
+      deliverAll("event-one", "juryEvaluationInputs", []);
+    });
+    expect(result.current).toEqual({ data: undefined, isLoading: true });
+
     eventContext.evaluationConfig = config;
     rerender();
+    await waitFor(() => expect(result.current.data?.[0].finalScore).toBe(100));
+  });
 
-    await waitFor(() => {
-      expect(result.current.data?.[0].finalScore).toBe(100);
+  it("never shows the participants of one event as those of another", async () => {
+    const { result, rerender } = renderHook(() => useParticipants());
+    act(() => {
+      deliverAll("event-one", "participants", [participant("amina")]);
+      deliverAll("event-one", "evaluationScores", []);
+      deliverAll("event-one", "juryEvaluationInputs", []);
     });
+    // Scoring event one has started but not finished.
+    eventContext.currentEvent = "event-two";
+    rerender();
+    await act(async () => {});
+    expect(result.current).toEqual({ data: undefined, isLoading: true });
 
-    unmount();
+    act(() => {
+      deliverAll("event-two", "participants", [participant("bilal")]);
+      deliverAll("event-two", "evaluationScores", []);
+      deliverAll("event-two", "juryEvaluationInputs", []);
+    });
+    await waitFor(() => expect(result.current.data?.map(({ name }) => name)).toEqual(["bilal"]));
+  });
+
+  it("reports a listener that died, only for its own event", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result, rerender } = renderHook(() => ({
+      ranking: useParticipants(),
+      error: useLiveError(eventContext.currentEvent),
+    }));
+    expect(result.current.error).toBeNull();
+
+    act(() => opened.get("events/event-one/evaluationScores")?.error(new Error("denied")));
+    expect(result.current.error).toBe("denied");
+    expect(result.current.ranking.isLoading).toBe(false);
+
+    eventContext.currentEvent = "event-two";
+    rerender();
+    expect(result.current.error).toBeNull();
+    expect(result.current.ranking.isLoading).toBe(true);
   });
 });

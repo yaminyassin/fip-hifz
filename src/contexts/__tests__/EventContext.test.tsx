@@ -1,9 +1,11 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { EventEvaluationConfigV2, EventEvaluationDescriptorV2 } from "@/evaluation/types";
+import { closeLive } from "@/lib/live";
 import { subscribeToEvaluationConfig } from "@/services/evaluationConfig";
 import { EventProvider, useEvent, type EvaluationConfigStatus } from "../EventContext";
 
+vi.mock("@/lib/firebase", () => ({ firestore: {} }));
 vi.mock("@/services/evaluationConfig", () => ({ subscribeToEvaluationConfig: vi.fn() }));
 
 interface RenderSnapshot {
@@ -36,7 +38,10 @@ describe("switching events", () => {
     vi.mocked(subscribeToEvaluationConfig).mockReset();
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    closeLive();
+  });
 
   it("never shows the new event with the previous event's config", async () => {
     vi.mocked(subscribeToEvaluationConfig).mockImplementation((eventId, { onResult }) => {

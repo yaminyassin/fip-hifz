@@ -2,117 +2,88 @@ import {
   arrayUnion,
   collection,
   doc,
-  getDocs,
+  getDocsFromServer,
+  runTransaction,
   serverTimestamp,
-  updateDoc,
-  writeBatch,
 } from "firebase/firestore";
-import { pickRandomPageFromSlot } from "@/evaluation/configHelpers";
+import { isSameAssignment, pickRandomPageFromSlot } from "@/evaluation/configHelpers";
 import type { CategoryQuestionSlot } from "@/evaluation/types";
 import { firestore } from "@/lib/firebase";
-import { getPreviousQuestions } from "@/services/appConfig";
+import type { AppConfigPreviousQuestions, Participant } from "@/models/models";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
 
 interface DrawRequest {
   eventId: string;
-  participantId: string;
+  /** As the organiser saw them when starting the draw. */
+  participant: Pick<Participant, "id" | "category" | "assignedQuestions">;
   slots: readonly CategoryQuestionSlot[];
-  onProgress: (pages: readonly number[]) => void;
+  onReveal: (pages: readonly number[]) => void;
 }
 
-export interface DrawProblems {
-  noSlots: boolean;
-  previousQuestionsUnreadable: boolean;
-  unsavedQuestions: number[];
-  activeQuestionNotSet: boolean;
-}
+/** Someone else changed the participant after the organiser looked. */
+export class DrawConflictError extends Error {}
 
 const REVEAL_DELAY_MS = 1000;
 
 /**
- * Saves the drawn pages. One batch: the participant gets all of them or none,
- * the juries are reopened for them, and they are recorded as used so that a
+ * Saves first and reveals afterwards, so that no screen ever shows a page that
+ * the participant does not have. The participant gets all the pages or none, the
+ * juries are reopened for them, and the pages are recorded as used so that a
  * later draw does not repeat them.
  */
-async function assignQuestions(
-  eventId: string,
-  participantId: string,
-  pages: readonly number[]
-): Promise<void> {
-  const juries = await getDocs(collection(firestore, getEventCollectionPath(eventId, "jury")));
-
-  const batch = writeBatch(firestore);
-  batch.update(doc(firestore, "events", eventId, "participants", participantId), {
-    assignedQuestions: pages,
-    activeQuestion: pages[0],
-    updatedAt: serverTimestamp(),
-  });
-  juries.forEach((jury) => {
-    batch.update(jury.ref, { hasFinishedEvaluating: false, currentQuestion: 1 });
-  });
-  batch.set(
-    doc(firestore, "events", eventId, "app_config", "previous_questions"),
-    { previous_questions: arrayUnion(...pages), updatedAt: serverTimestamp() },
-    { merge: true }
-  );
-  await batch.commit();
-}
-
 export async function drawQuestions({
   eventId,
-  participantId,
+  participant,
   slots,
-  onProgress,
-}: DrawRequest): Promise<DrawProblems | null> {
-  const problems: DrawProblems = {
-    noSlots: slots.length === 0,
-    previousQuestionsUnreadable: false,
-    unsavedQuestions: [],
-    activeQuestionNotSet: false,
-  };
-  if (problems.noSlots) return problems;
-
+  onReveal,
+}: DrawRequest): Promise<void> {
+  if (slots.length === 0) throw new Error(`Category ${participant.category} has no questions`);
   const orderedSlots = [...slots].sort((a, b) => a.questionNumber - b.questionNumber);
-  const pages = orderedSlots.map(() => 0);
-  onProgress([...pages]);
+  onReveal(orderedSlots.map(() => 0));
 
-  let previousQuestions: number[] = [];
-  try {
-    previousQuestions = await getPreviousQuestions(eventId);
-  } catch (error) {
-    console.error("Error reading the previous questions:", error);
-    problems.previousQuestionsUnreadable = true;
-  }
+  const participantRef = doc(firestore, "events", eventId, "participants", participant.id);
+  const historyRef = doc(firestore, "events", eventId, "app_config", "previous_questions");
+  // A transaction cannot run a query.
+  const juries = await getDocsFromServer(
+    collection(firestore, getEventCollectionPath(eventId, "jury"))
+  );
 
-  for (const [index, slot] of orderedSlots.entries()) {
-    await new Promise((resolve) => setTimeout(resolve, REVEAL_DELAY_MS));
-    pages[index] = pickRandomPageFromSlot(slot, [...previousQuestions, ...pages]);
-    onProgress([...pages]);
-
-    if (index === 0) {
-      try {
-        await updateDoc(doc(firestore, "events", eventId, "participants", participantId), {
-          activeQuestion: pages[0],
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        console.error("Error setting the active question:", error);
-        problems.activeQuestionNotSet = true;
-      }
+  const pages = await runTransaction(firestore, async (transaction) => {
+    const [stored, history] = await Promise.all([
+      transaction.get(participantRef),
+      transaction.get(historyRef),
+    ]);
+    const current = stored.data() as Participant | undefined;
+    if (
+      !current?.isActive ||
+      current.category !== participant.category ||
+      !isSameAssignment(current.assignedQuestions, participant.assignedQuestions)
+    ) {
+      throw new DrawConflictError(`Participant ${participant.id} changed since the draw started`);
     }
-  }
 
-  try {
-    await assignQuestions(eventId, participantId, pages);
-    problems.activeQuestionNotSet = false;
-  } catch (error) {
-    console.error("Error saving the drawn questions:", error);
-    problems.unsavedQuestions = pages.map((_page, index) => index + 1);
-  }
+    const used = (history.data() as AppConfigPreviousQuestions | undefined)?.previous_questions;
+    const drawn: number[] = [];
+    for (const slot of orderedSlots) drawn.push(pickRandomPageFromSlot(slot, used, drawn));
 
-  const hasProblems =
-    problems.previousQuestionsUnreadable ||
-    problems.activeQuestionNotSet ||
-    problems.unsavedQuestions.length > 0;
-  return hasProblems ? problems : null;
+    transaction.update(participantRef, {
+      assignedQuestions: drawn,
+      activeQuestion: drawn[0],
+      updatedAt: serverTimestamp(),
+    });
+    juries.forEach((jury) => {
+      transaction.update(jury.ref, { hasFinishedEvaluating: false, currentQuestion: 1 });
+    });
+    transaction.set(
+      historyRef,
+      { previous_questions: arrayUnion(...drawn), updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+    return drawn;
+  });
+
+  for (let revealed = 1; revealed <= pages.length; revealed++) {
+    await new Promise((resolve) => setTimeout(resolve, REVEAL_DELAY_MS));
+    onReveal(pages.map((page, index) => (index < revealed ? page : 0)));
+  }
 }

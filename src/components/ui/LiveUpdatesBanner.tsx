@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEvent } from "@/contexts/EventContext";
-import { useListenerError } from "@/hooks/useLiveQuery";
+import { useLiveError } from "@/hooks/useLive";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -20,8 +20,8 @@ export const LiveUpdatesBanner = ({
   variant?: "operator" | "audience";
 }) => {
   const { t } = useTranslation();
-  const listenerError = useListenerError();
-  const { isConnected } = useEvent();
+  const { currentEvent, isConnected } = useEvent();
+  const listenerError = useLiveError(currentEvent);
 
   if (listenerError === null && isConnected) return null;
 

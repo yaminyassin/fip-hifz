@@ -64,14 +64,7 @@
       "confirmTitle": "Continuar como {{name}}?",
       "confirmDescription": "As suas pontuações serão registadas para este membro do júri.",
       "chooseAgain": "Escolher novamente",
-      "continue": "Continuar para a avaliação",
-      "loggingIn": "A entrar...",
-      "error": {
-        "invalid": "Autenticação Falhou",
-        "invalidDesc": "Este membro do júri já não está disponível.",
-        "failed": "Erro",
-        "failedDesc": "Não foi possível entrar na página do júri. Tente novamente."
-      }
+      "continue": "Continuar para a avaliação"
     },
     "categories": {
       "hifz": "Hifz",
@@ -149,8 +142,6 @@
       "adjustmentSaveFailedDesc": "As pontuações ao nível do participante não foram guardadas no servidor. ({{reason}})",
       "loadFailedTitle": "Não foi possível carregar as pontuações",
       "loadFailedDesc": "Não foi possível ler as pontuações já guardadas para este participante, pelo que a avaliação está bloqueada para não as substituir. Tente novamente antes de continuar.",
-      "clearFailedTitle": "Pontuações anteriores não eliminadas",
-      "clearFailedDesc": "Não foi possível eliminar as pontuações da atribuição de questões anterior, pelo que podem continuar guardadas. ({{reason}})",
       "finishBlockedTitle": "Avaliação não concluída",
       "finishBlockedDesc": "A questão {{questions}} não tem pontuação guardada. Avalie-a antes de concluir, caso contrário a sua avaliação fica de fora da média deste participante.",
       "finishBlockedDesc_other": "As questões {{questions}} não têm pontuação guardada. Avalie-as antes de concluir, caso contrário a sua avaliação fica de fora da média deste participante.",
@@ -184,21 +175,17 @@
       "errorDesc": "Falha ao atualizar a questão",
       "scoresInitialized": "Pontuações inicializadas para todos os membros ativos do júri",
       "scoresInitializationError": "Erro ao inicializar pontuações para membros do júri",
-      "generationFailedTitle": "Problemas neste sorteio",
-      "noQuestionsToGenerate": "A categoria {{category}} não tem questões configuradas, pelo que não é possível sortear.",
-      "questionsNotSaved": "A questão {{questions}} aparece no ecrã mas não foi guardada. Repita o sorteio antes de a recitação começar.",
-      "questionsNotSaved_other": "As questões {{questions}} aparecem no ecrã mas não foram guardadas. Repita o sorteio antes de a recitação começar.",
-      "activeQuestionNotSet": "A primeira página foi sorteada mas os ecrãs do público não foram informados — continuam a mostrar a página anterior.",
-      "previousQuestionsUnreadable": "Não foi possível ler a lista de páginas já utilizadas, pelo que uma página pode repetir-se de um participante anterior.",
-      "previousQuestionsNotRecorded": "As páginas agora sorteadas não ficaram registadas, pelo que um sorteio posterior as pode repetir.",
-      "retryGeneration": "Sortear novamente",
-      "questionsNotSaved_one": "A questão {{questions}} aparece no ecrã mas não foi guardada. Repita o sorteio antes de a recitação começar.",
-      "unknownCategory": "A categoria \"{{category}}\" não está definida nas regras de avaliação deste evento."
+      "generationFailedTitle": "O sorteio não foi concluído",
+      "unknownCategory": "A categoria \"{{category}}\" não está definida nas regras de avaliação deste evento.",
+      "changedElsewhere": "O participante ativo ou as páginas foram alterados noutro ecrã, pelo que nada foi sorteado aqui. Verifique-os antes de sortear novamente.",
+      "notSaved": "Não foi atribuída nenhuma página. ({{reason}})"
     },
     "start": "Começar",
     "generatingAll": "A sortear questões...",
     "categoryAltText": "Categoria {{category}}",
-    "noQuestionsForCategory": "Sem questões para esta categoria"
+    "noQuestionsForCategory": "Sem questões para esta categoria",
+    "drawAgain": "Sortear novamente",
+    "confirmRedraw": "{{name}} já tem as páginas {{pages}}. Um novo sorteio substitui-as e as notas dadas para elas deixam de contar. Sortear novamente?"
   },
   "participants": {
     "title": "Participantes",
@@ -460,6 +447,8 @@
       "savedDesc": "{{name}} foi guardado.",
       "updateFailedTitle": "Participante não atualizado",
       "updateFailedDesc": "{{name}} não foi atualizado no servidor. ({{reason}})",
+      "activatedElsewhere": "{{name}} não ficou ativo, porque outro organizador acabou de ativar outra pessoa. Verifique quem está ativo antes de mudar.",
+      "changedElsewhere": "O participante ativo ou as páginas foram alterados noutro ecrã, pelo que nada foi alterado aqui. Verifique-os e tente novamente.",
       "saveFailedTitle": "Participante não guardado",
       "saveFailedDesc": "{{name}} não foi guardado no servidor. ({{reason}})",
       "deletedTitle": "Participante eliminado",
@@ -470,7 +459,11 @@
       "resetStatusesDoneDesc": "O estado de todos os participantes foi reposto.",
       "resetStatusesFailedTitle": "Estados não repostos",
       "resetStatusesFailedDesc": "Não foi possível repor os estados dos participantes no servidor. ({{reason}})",
-      "importExcelUnavailable": "A importação do Excel ainda não está disponível. Adicione os participantes um a um, ou peça a quem configurou o evento para importar a lista."
+      "importExcelUnavailable": "A importação do Excel ainda não está disponível. Adicione os participantes um a um, ou peça a quem configurou o evento para importar a lista.",
+      "confirmDoneUnfinished": "Ainda não terminaram a avaliação de {{name}}: {{jurors}}. O resultado não inclui quem não tiver pontuado todas as questões. Concluir mesmo assim?",
+      "reopen": "Reabrir",
+      "reopenAria": "Reabrir {{name}}",
+      "confirmReopen": "Reabrir {{name}}? Volta a ser o participante ativo e a pontuação fica oculta até ser concluído. As páginas e as notas mantêm-se."
     },
     "jury": {
       "title": "Gerenciamento de Jurados",
@@ -633,17 +626,18 @@
   },
   "login": {
     "title": "Insira o Código de Acesso",
-    "subtitle": "Por favor, insira a senha do evento para continuar",
+    "subtitle": "Introduza o seu código de acesso para continuar",
     "password": "Senha",
     "button": "Entrar",
     "loggingIn": "Verificando...",
-    "error": "Senha inválida. Por favor, tente novamente.",
+    "error": "Este código não pertence a este evento. Verifique-o e tente novamente.",
     "noEvent": "Nenhum evento selecionado. Escolha um evento antes de introduzir o código de acesso.",
     "accessEvent": "Aceder a {{event}}",
     "enterCodeFor": "Introduza o código de acesso de {{event}}",
     "accessCode": "Código de Acesso do Evento",
     "contactAdmin": "Contacte o administrador para obter acesso",
-    "back": "Voltar à Seleção de Evento"
+    "back": "Voltar à Seleção de Evento",
+    "failed": "Não foi possível verificar o código. {{reason}}"
   },
   "eventSelector": {
     "title": "Seleção de Evento",
@@ -669,5 +663,25 @@
     "noEventSelected": "Nenhum evento selecionado.",
     "failClosedTitle": "Este evento não tem uma configuração de avaliação válida",
     "failClosedBody": "O evento \"{{eventId}}\" não pode ser avaliado, sorteado nem exportado enquanto não tiver uma configuração de avaliação válida. Não é usada nenhuma configuração ou categoria por defeito."
+  },
+  "accessCodes": {
+    "title": "Códigos de acesso",
+    "description": "Os organizadores usam um código e os jurados o outro. O código dos jurados só abre as páginas do júri, do ecrã grande e do Alcorão.",
+    "organiser": "Código dos organizadores",
+    "juror": "Código dos jurados",
+    "show": "Mostrar códigos",
+    "replace": {
+      "organiser": "Substituir código dos organizadores",
+      "juror": "Substituir código dos jurados"
+    },
+    "confirmReplace": {
+      "organiser": "Substituir o código dos organizadores? Todos os outros organizadores, e todos os ecrãs abertos com ele, têm de introduzir o novo código.",
+      "juror": "Substituir o código dos jurados? Todos os jurados têm de introduzir o novo código. As marcações ainda não guardadas perdem-se."
+    },
+    "replaced": "O código foi substituído",
+    "failed": "Não foi possível carregar ou alterar os códigos de acesso",
+    "createdTitle": "O evento foi criado. Anote os códigos.",
+    "createdHint": "Precisa do código dos organizadores para abrir o evento. Os dois códigos também aparecem em Administração, na gestão de eventos.",
+    "openEvent": "Abrir evento"
   }
 }

@@ -14,7 +14,7 @@ import { LazyBoundary } from "@/components/ui/LazyBoundary";
 import { Modal } from "@/components/ui/Modal";
 import { createLazyChunk, scheduleIdlePreload } from "@/lib/lazyChunk";
 import { countExpectedJuries } from "@/lib/participantScores";
-import type { ParticipantWithScores } from "@/hooks/useParticipants";
+import type { ParticipantWithScores } from "@/evaluation/participantScoring";
 import { groupBySchedule } from "@/lib/schedule";
 
 const scoreDetailsChunk = createLazyChunk(() =>

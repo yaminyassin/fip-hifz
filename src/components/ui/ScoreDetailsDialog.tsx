@@ -20,9 +20,9 @@ import { useJuryMembers } from "@/hooks/useJuryMembers";
 import { useEvent } from "@/contexts/EventContext";
 import { orderedEntries, ruleIsVoid } from "@/evaluation/configHelpers";
 import { countExpectedJuries } from "@/lib/participantScores";
-import type { JuryScoreResult } from "@/evaluation/scoringEngine";
+import { round2, type JuryScoreResult } from "@/evaluation/scoringEngine";
 import type { EventEvaluationConfigV2 } from "@/evaluation/types";
-import type { ParticipantWithScores } from "@/hooks/useParticipants";
+import type { ParticipantWithScores } from "@/evaluation/participantScoring";
 
 interface ScoreDetailsDialogProps {
   participant: ParticipantWithScores;
@@ -49,7 +49,8 @@ function aggregateResults(
 ): Aggregate | null {
   if (results.length === 0) return null;
 
-  const juryFinal = results.reduce((sum, r) => sum + r.juryFinal, 0) / results.length;
+  // Rounded like the ranking: `toFixed` alone can end up 0.01 away from it.
+  const juryFinal = round2(results.reduce((sum, r) => sum + r.juryFinal, 0) / results.length);
   const signedAdjustmentTotal =
     results.reduce((sum, r) => sum + r.signedAdjustmentTotal, 0) / results.length;
 
@@ -196,35 +197,36 @@ export const ScoreDetailsDialog = ({
         })}
       </div>
 
+      {/* One card: a jury's result holds one total for all of its adjustments. */}
       {orderedAdjustments.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-          {orderedAdjustments.map(([adjustmentId, adjustment]) => (
-            <Card key={adjustmentId} className="h-auto">
-              <CardHeader>
-                <CardTitle>{adjustment.label.default}</CardTitle>
-                <CardDescription>
-                  {adjustment.operation === "add"
+        <Card className="mb-8 h-auto">
+          <CardHeader>
+            <CardTitle>
+              {orderedAdjustments.map(([, adjustment]) => adjustment.label.default).join(" + ")}
+            </CardTitle>
+            <CardDescription>
+              {orderedAdjustments
+                .map(([, adjustment]) =>
+                  adjustment.operation === "add"
                     ? `Max +${adjustment.additionCap} pts`
-                    : `Max ${adjustment.deductionCap} pts deduction`}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                {aggregate.signedAdjustmentTotal !== 0 ? (
-                  <span
-                    className={`text-3xl font-bold ${aggregate.signedAdjustmentTotal > 0 ? "text-green-600 dark:text-green-500" : "text-red-600 dark:text-red-500"}`}
-                  >
-                    {aggregate.signedAdjustmentTotal > 0 ? "+" : ""}
-                    {aggregate.signedAdjustmentTotal.toFixed(1)} pts
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground text-lg">
-                    {t("status.noBonusAwarded")}
-                  </span>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                    : `Max ${adjustment.deductionCap} pts deduction`
+                )
+                .join(" / ")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-center">
+            {aggregate.signedAdjustmentTotal !== 0 ? (
+              <span
+                className={`text-3xl font-bold ${aggregate.signedAdjustmentTotal > 0 ? "text-green-600 dark:text-green-500" : "text-red-600 dark:text-red-500"}`}
+              >
+                {aggregate.signedAdjustmentTotal > 0 ? "+" : ""}
+                {aggregate.signedAdjustmentTotal.toFixed(1)} pts
+              </span>
+            ) : (
+              <span className="text-muted-foreground text-lg">{t("status.noBonusAwarded")}</span>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <h3 className="text-xl font-semibold mb-3">{t("jury.questionBreakdown")}</h3>

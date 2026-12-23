@@ -10,11 +10,8 @@
  * an event id that already exists, and `publishRevision` requires a config
  * document to compare-and-set against. Repair has to come from outside the app.
  *
- * Uses the CLIENT SDK, not firebase-admin: every write here is one the
- * security rules already permit (`allow create, update` on the config document,
- * `allow update` on the event, `participantShapeOk()` on participants), so no
- * service-account key is needed. Rules are enforced rather than bypassed,
- * which is the point — if this script can write it, so can the app.
+ * Uses the Admin SDK, which bypasses firestore.rules: the rules only accept
+ * these writes from a logged-in organiser.
  *
  * Greenfield invariant, preserved: the descriptor and the config are written
  * in ONE batch, from the same validated and hashed config object. The event is
@@ -27,21 +24,13 @@
  *   # Dry run — validates and prints the plan, writes nothing
  *   npx vpx scripts/provision-ahlul-quran-mozambique.mts --target production --dry-run
  *
- *   # Real project (requires .env, and --apply to actually write)
+ *   # Real project (requires .env for the project, Google credentials, and
+ *   # --apply to actually write)
  *   npx vpx scripts/provision-ahlul-quran-mozambique.mts --target production --apply
  */
-import { initializeApp } from "firebase/app";
-import {
-  Timestamp,
-  connectFirestoreEmulator,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  getFirestore,
-  writeBatch,
-  type Firestore,
-} from "firebase/firestore";
+import { applicationDefault, initializeApp } from "firebase-admin/app";
+import { Timestamp as AdminTimestamp, getFirestore } from "firebase-admin/firestore";
+import { Timestamp } from "firebase/firestore";
 import {
   AHLUL_QURAN_MOZAMBIQUE_EVENT_ID,
   buildAhlulQuranMozambiqueConfig,
@@ -70,7 +59,6 @@ interface CliArgs {
   apply: boolean;
   seedJury: boolean;
   replaceParticipants: boolean;
-  eventPassword: string | null;
 }
 
 function parseArgs(argv: readonly string[]): CliArgs {
@@ -94,7 +82,6 @@ function parseArgs(argv: readonly string[]): CliArgs {
     apply: flags.has("--apply") && !flags.has("--dry-run"),
     seedJury: flags.has("--seed-jury"),
     replaceParticipants: flags.has("--replace-participants"),
-    eventPassword: valueOf("--event-password"),
   };
 }
 
@@ -215,32 +202,32 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  let db: Firestore;
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
   if (args.target === "emulator") {
-    const host = process.env.FIRESTORE_EMULATOR_HOST;
-    if (!host) {
+    if (!emulatorHost) {
       console.error(
         "Refusing to run: --target emulator requires FIRESTORE_EMULATOR_HOST " +
           "(e.g. 127.0.0.1:8082)."
       );
       process.exit(1);
     }
-    const [hostname, port] = host.split(":");
-    db = getFirestore(initializeApp({ projectId: "demo-fip-hifz" }));
-    connectFirestoreEmulator(db, hostname, Number(port ?? "8080"));
+    initializeApp({ projectId: "demo-fip-hifz" });
   } else {
+    if (emulatorHost) {
+      console.error(
+        "Refusing to run: --target production with FIRESTORE_EMULATOR_HOST set " +
+          "would write to the emulator."
+      );
+      process.exit(1);
+    }
     process.loadEnvFile(new URL("../.env", import.meta.url));
-    db = getFirestore(
-      initializeApp({
-        apiKey: process.env.VITE_FIREBASE_API_KEY,
-        authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
-        projectId: process.env.VITE_FIREBASE_PROJECT_ID,
-        storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET,
-        messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-        appId: process.env.VITE_FIREBASE_APP_ID,
-      })
-    );
+    initializeApp({
+      credential: applicationDefault(),
+      projectId: process.env.VITE_FIREBASE_PROJECT_ID,
+    });
   }
+  const db = getFirestore();
+  const eventRef = db.doc(`events/${EVENT_ID}`);
 
   const byCategory = new Map<string, number>();
   for (const participant of planned) {
@@ -283,8 +270,8 @@ async function main(): Promise<void> {
   // Deleting a participant here does not delete their scores, so refuse once
   // there are any.
   const [scores, adjustments] = await Promise.all([
-    getDocs(collection(db, `events/${EVENT_ID}/evaluationScores`)),
-    getDocs(collection(db, `events/${EVENT_ID}/juryEvaluationInputs`)),
+    eventRef.collection("evaluationScores").get(),
+    eventRef.collection("juryEvaluationInputs").get(),
   ]);
   const evaluationDocumentCount = scores.size + adjustments.size;
   console.log(
@@ -292,7 +279,7 @@ async function main(): Promise<void> {
       `${adjustments.size} adjustment(s)`
   );
 
-  const existing = await getDocs(collection(db, `events/${EVENT_ID}/participants`));
+  const existing = await eventRef.collection("participants").get();
   if (existing.size > 0) {
     console.log(`\nExisting participants in the target: ${existing.size}`);
     for (const document of existing.docs) {
@@ -324,33 +311,35 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  const eventSnapshot = await getDoc(doc(db, "events", EVENT_ID));
-  const batch = writeBatch(db);
+  const eventSnapshot = await eventRef.get();
+  const batch = db.batch();
+  // The Admin SDK does not accept the Timestamp of the browser SDK.
+  const storedAt = AdminTimestamp.fromMillis(provisionedAt.toMillis());
 
   batch.set(
-    doc(db, "events", EVENT_ID),
+    eventRef,
     {
       name: EVENT_NAME,
       description: EVENT_DESCRIPTION,
       status: "active",
-      createdAt: eventSnapshot.data()?.createdAt ?? provisionedAt,
-      updatedAt: provisionedAt,
-      evaluation: descriptorFor(config),
+      createdAt: eventSnapshot.data()?.createdAt ?? storedAt,
+      updatedAt: storedAt,
+      evaluation: { ...descriptorFor(config), provisionedAt: storedAt },
     },
     { merge: true }
   );
-  batch.set(doc(db, CONFIG_PATH), config);
+  batch.set(db.doc(CONFIG_PATH), { ...config, provisionedAt: storedAt });
 
   if (args.replaceParticipants) {
     for (const document of existing.docs) batch.delete(document.ref);
   }
   for (const participant of planned) {
-    batch.set(doc(db, `events/${EVENT_ID}/participants/${participant.id}`), participant.data);
+    batch.set(eventRef.collection("participants").doc(participant.id), participant.data);
   }
 
   if (args.seedJury) {
     for (let index = 1; index <= 3; index++) {
-      batch.set(doc(db, `events/${EVENT_ID}/jury/jury-${index}`), {
+      batch.set(eventRef.collection("jury").doc(`jury-${index}`), {
         id: `jury-${index}`,
         name: `Jury ${index}`,
         currentQuestion: 1,
@@ -360,26 +349,6 @@ async function main(): Promise<void> {
     }
   }
 
-  if (args.eventPassword) {
-    const authSettings = await getDoc(
-      doc(db, "events", EVENT_ID, "app_config", "auth_settings")
-    );
-    if (authSettings.exists()) {
-      console.warn(
-        "\nIgnoring --event-password: this event already has auth settings, " +
-          "and firestore.rules allows them to be created but never updated."
-      );
-    } else {
-      batch.set(doc(db, "events", EVENT_ID, "app_config", "auth_settings"), {
-        eventPassword: args.eventPassword,
-        createdAt: provisionedAt,
-      });
-    }
-  }
-  // Without --event-password nothing is written: the app creates the default
-  // `${eventId}-admin` at the first login, and that must not look like an
-  // organizer's choice.
-
   await batch.commit();
 
   console.log(
@@ -388,7 +357,7 @@ async function main(): Promise<void> {
       `${Object.keys(config.questionTypes).length} question types), ` +
       `${planned.length} participants` +
       (args.seedJury ? ", 3 jury members" : "") +
-      "."
+      ".\nGive it access codes with: npm run access-codes"
   );
   process.exit(0);
 }

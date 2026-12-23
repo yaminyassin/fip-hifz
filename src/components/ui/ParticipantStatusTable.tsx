@@ -28,7 +28,7 @@ import { groupBySchedule, scheduleOf } from "@/lib/schedule";
 import { useEvent } from "@/contexts/EventContext";
 import { describeError } from "@/lib/describeError";
 import { NOTIFY_KEYS, notifyError } from "@/lib/notify";
-import { activateParticipant } from "@/services/participants";
+import { ActivationConflictError, activateParticipant } from "@/services/participants";
 
 type DisplayStatus = "active" | "pending" | "completed";
 
@@ -70,17 +70,19 @@ export function ParticipantStatusTable() {
   const setActiveMutation = useMutation({
     mutationFn: async (participantId: string) => {
       if (!currentEvent) throw new Error("No event selected");
-      await activateParticipant(currentEvent, participantId);
+      const seenActive = participants.filter(({ isActive }) => isActive).map(({ id }) => id);
+      await activateParticipant(currentEvent, participantId, seenActive);
     },
     onError: (error, participantId) => {
       console.error("Error setting participant active:", error);
+      const name = participants.find(({ id }) => id === participantId)?.name ?? participantId;
       notifyError({
         key: NOTIFY_KEYS.participantSave,
         title: t("admin.participants.updateFailedTitle"),
-        description: t("admin.participants.updateFailedDesc", {
-          name: participants.find(({ id }) => id === participantId)?.name ?? participantId,
-          reason: describeError(error, t),
-        }),
+        description:
+          error instanceof ActivationConflictError
+            ? t("admin.participants.activatedElsewhere", { name })
+            : t("admin.participants.updateFailedDesc", { name, reason: describeError(error, t) }),
       });
     },
   });
@@ -95,6 +97,11 @@ export function ParticipantStatusTable() {
         (selectedStatus === "all" || displayStatusOf(participant) === selectedStatus)
     )
   );
+
+  const handleActivate = ({ id, name, isDone }: Participant) => {
+    if (isDone && !window.confirm(t("admin.participants.confirmReopen", { name }))) return;
+    setActiveMutation.mutate(id);
+  };
 
   const renderParticipantRow = (participant: Participant) => {
     const displayStatus = displayStatusOf(participant);
@@ -127,18 +134,18 @@ export function ParticipantStatusTable() {
             variant={participant.isActive ? "outline" : "default"}
             size="sm"
             disabled={
-              participant.isDone ||
               participant.isActive ||
               setActiveMutation.isPending
             }
-            onClick={() => setActiveMutation.mutate(participant.id)}
+            onClick={() => handleActivate(participant)}
             aria-label={
               participant.isActive
                 ? t("admin.participants.currentlyActive")
-                : t("admin.participants.setActiveAria")
+                : participant.isDone
+                  ? t("admin.participants.reopenAria", { name: participant.name })
+                  : t("admin.participants.setActiveAria")
             }
             aria-disabled={
-              participant.isDone ||
               participant.isActive ||
               setActiveMutation.isPending
             }
@@ -151,7 +158,9 @@ export function ParticipantStatusTable() {
             ) : null}
             {participant.isActive
               ? t("admin.participants.currentlyActive")
-              : t("admin.participants.setActive")}
+              : participant.isDone
+                ? t("admin.participants.reopen")
+                : t("admin.participants.setActive")}
           </Button>
         </TableCell>
       </TableRow>

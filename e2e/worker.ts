@@ -17,3 +17,5 @@ export const portOf = (worker: number) => 4173 + worker;
 export const PROJECT_ID = projectIdOf(Number(process.env.TEST_PARALLEL_INDEX ?? 0));
 
 export const EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
+
+export const AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";

@@ -44,7 +44,7 @@ test.describe("/randomizer", () => {
     const start = page.getByRole("button", { name: "Start" });
     await start.click();
     await expect(page.getByRole("button", { name: "Picking Questions..." })).toBeDisabled();
-    await expect(start).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Draw again" })).toBeEnabled({ timeout: 10_000 });
     await expect(page.getByTestId("randomizer-generation-error")).toHaveCount(0);
 
     const participant = (await getDoc(participantRef())).data()!;

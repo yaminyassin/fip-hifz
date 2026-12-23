@@ -190,6 +190,8 @@ export const useJuryNavigation = ({
     activeQuestionNumber,
     handleQuestionChange,
     handleDone,
+    // The juror's document already says so, but only on this device.
+    isFinishing: finishMutation.isPending,
     finishError,
     dismissFinishError,
   };

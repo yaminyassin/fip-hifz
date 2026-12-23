@@ -34,10 +34,6 @@ google-services-key.json
 # Profiling and performance data
 profiling-data.*.json
 
-# Assets (large files)
-quran_images/*
-pyenv/*
-
 # OBS streaming assets (local only)
 obs/
 
@@ -59,13 +55,6 @@ obs/
 .claude/worktrees/
 .claude/settings.local.json
 
-# Python bytecode
-__pycache__/
-*.pyc
-
-.cursorrules.env
-.cursorrules
-
 # Interactive journey harness (scripts/journey-up.sh)
 .emulator-data/
 journey-emulator.log
@@ -76,10 +65,10 @@ journey-up.out
 
 # Participant rosters. These list children by name, age, home province and
 # school; this repository is public. The committed
-# `*.example.ts` template documents the shape — see
-# docs/ahlul-quran-mozambique-event.md.
+# `*.example.ts` template documents the shape — see docs/operations.md.
 scripts/data/*-participants.ts
 !scripts/data/*-participants.example.ts
+scripts/*.csv
 docs/*.local.md
 SEMIFINALISTAS.docx
 EVENT.md
