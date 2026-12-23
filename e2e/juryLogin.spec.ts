@@ -1,4 +1,4 @@
-import { expect, test } from "./test";
+import { expect, test, type Page } from "./test";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 
 import { seedAuthenticatedSession } from "./auth";
@@ -61,35 +61,37 @@ test("a juror searches one roster, confirms their name, and keeps the event-scop
   await expect.poll(juryIsActive).toBe(true);
 });
 
-test("closing an authenticated jury page deactivates that jury", async ({
+test("one of a juror's two devices can be closed or logged out without locking the other", async ({
   page,
+  context,
 }) => {
   await updateDoc(juryDocument(), { isActive: true });
-  await seedAuthenticatedSession(page, { eventId: EVENT_ID, juryId: JURY_ID });
-  await page.goto(`/jury?event=${EVENT_ID}`);
+  const openJury = async (screen: Page) => {
+    await seedAuthenticatedSession(screen, { eventId: EVENT_ID, juryId: JURY_ID });
+    await screen.goto(`/jury?event=${EVENT_ID}`);
+    await expect(screen.getByText("Ahmad Al-Hafiz")).toBeVisible();
+  };
+  const increase = page.getByRole("button", { name: /judge correction increase/i });
+  await openJury(page);
+  await expect(increase).toBeEnabled();
 
-  await expect(page.getByText("Ahmad Al-Hafiz")).toBeVisible();
-  await expect.poll(juryIsActive).toBe(true);
+  const closed = await context.newPage();
+  await openJury(closed);
+  await closed.close();
+  await page.waitForTimeout(1500);
+  expect(await juryIsActive()).toBe(true);
 
-  await page.close();
-
-  await expect.poll(juryIsActive).toBe(false);
-});
-
-test("logging out ends the session and deactivates that jury", async ({ page }) => {
-  await updateDoc(juryDocument(), { isActive: true });
-  await seedAuthenticatedSession(page, { eventId: EVENT_ID, juryId: JURY_ID });
-  await page.goto(`/jury?event=${EVENT_ID}`);
-  await expect(page.getByText("Ahmad Al-Hafiz")).toBeVisible();
-
-  await page.getByRole("button", { name: "Logout" }).click();
-
-  await expect(page).toHaveURL(/\/(\?|$)/);
-  await expect.poll(juryIsActive).toBe(false);
+  const loggedOut = await context.newPage();
+  await openJury(loggedOut);
+  await loggedOut.getByRole("button", { name: "Logout" }).click();
+  await expect(loggedOut).toHaveURL(/\/(\?|$)/);
   expect(
-    await page.evaluate(
+    await loggedOut.evaluate(
       (eventId) => sessionStorage.getItem(`authenticatedJuryId:${eventId}`),
       EVENT_ID
     )
   ).toBeNull();
+  await page.waitForTimeout(1500);
+  expect(await juryIsActive()).toBe(true);
+  await expect(increase).toBeEnabled();
 });

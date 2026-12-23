@@ -96,6 +96,11 @@ export function ParticipantStatusTable() {
     )
   );
 
+  const handleActivate = ({ id, name, isDone }: Participant) => {
+    if (isDone && !window.confirm(t("admin.participants.confirmReopen", { name }))) return;
+    setActiveMutation.mutate(id);
+  };
+
   const renderParticipantRow = (participant: Participant) => {
     const displayStatus = displayStatusOf(participant);
     const isMutatingThisParticipant =
@@ -127,18 +132,18 @@ export function ParticipantStatusTable() {
             variant={participant.isActive ? "outline" : "default"}
             size="sm"
             disabled={
-              participant.isDone ||
               participant.isActive ||
               setActiveMutation.isPending
             }
-            onClick={() => setActiveMutation.mutate(participant.id)}
+            onClick={() => handleActivate(participant)}
             aria-label={
               participant.isActive
                 ? t("admin.participants.currentlyActive")
-                : t("admin.participants.setActiveAria")
+                : participant.isDone
+                  ? t("admin.participants.reopenAria", { name: participant.name })
+                  : t("admin.participants.setActiveAria")
             }
             aria-disabled={
-              participant.isDone ||
               participant.isActive ||
               setActiveMutation.isPending
             }
@@ -151,7 +156,9 @@ export function ParticipantStatusTable() {
             ) : null}
             {participant.isActive
               ? t("admin.participants.currentlyActive")
-              : t("admin.participants.setActive")}
+              : participant.isDone
+                ? t("admin.participants.reopen")
+                : t("admin.participants.setActive")}
           </Button>
         </TableCell>
       </TableRow>

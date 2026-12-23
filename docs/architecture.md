@@ -137,16 +137,18 @@ big-screen, audience draw and jury scoring views with an error. Admin and
 
 1. **Activation** deactivates the previously active participants found by the
    query, activates the selected participant and resets every juror's progress.
-   It preserves assigned pages and marks. See `src/services/participants.ts`.
+   It preserves assigned pages and marks. Reopening a completed participant is
+   the same action. It needs the server, so an activation made offline fails
+   instead of being sent later. See `src/services/participants.ts`.
 2. **Drawing** chooses one page per slot, in question order. It avoids pages
    already used in the event. Once a range is used up, pages repeat between
    participants, but one participant gets the same page twice only if the range
-   has no other. If the used-page list cannot be read, the draw continues with
-   a warning.
-3. **Saving the draw** can update the first active page immediately. The final
-   batch stores all assignments, resets jury progress and adds the pages to
-   the used-page list. Seeing the first page does not prove the batch succeeded.
-   See `src/services/questionDraw.ts`.
+   has no other.
+3. **Saving the draw** comes before the pages are revealed. One transaction
+   stores all assignments, sets the first active page, resets jury progress and
+   adds the pages to the used-page list. It changes nothing if the participant
+   is no longer active or their pages or category are not those the organiser
+   saw. See `src/services/questionDraw.ts`.
 4. **Changing pages** for the same participant changes the assignment hash
    when the ordered list differs. Marks for the old pages stop counting and are
    no longer shown. They stay stored until a new mark for the same question
@@ -160,8 +162,13 @@ big-screen, audience draw and jury scoring views with an error. Admin and
    stored yet, and outstanding edits. The button shows "Saving..." until the
    server has confirmed. It checks every required question before setting the juror's finished flag.
    Simply visiting a question does not save its default values.
-7. **Mark as Complete** sets the participant inactive and done. It does not
-   check or lock the jurors' marks. The ranking is derived from current data.
+7. **Mark as Complete** sets the participant inactive and done. The screen
+   asks first when an active juror has not finished. It does not check or lock
+   the jurors' marks. The ranking is derived from current data.
+
+A juror becomes active by choosing their name or reloading the jury page, and
+stays so until an organiser deactivates them. Closing the page or logging out changes nothing, because the
+same juror can have another device open.
 
 ## Which marks count?
 

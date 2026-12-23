@@ -28,7 +28,9 @@ const queryClient = new QueryClient({
       gcTime: 24 * 60 * 60 * 1000,
       retry: 1,
     },
-    mutations: { retry: 1 },
+    // By default a change made offline is held back and sent after reconnecting,
+    // when the organiser may have moved on. It has to fail instead.
+    mutations: { retry: false, networkMode: "always" },
   },
 });
 

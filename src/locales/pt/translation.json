@@ -175,21 +175,17 @@
       "errorDesc": "Falha ao atualizar a questão",
       "scoresInitialized": "Pontuações inicializadas para todos os membros ativos do júri",
       "scoresInitializationError": "Erro ao inicializar pontuações para membros do júri",
-      "generationFailedTitle": "Problemas neste sorteio",
-      "noQuestionsToGenerate": "A categoria {{category}} não tem questões configuradas, pelo que não é possível sortear.",
-      "questionsNotSaved": "A questão {{questions}} aparece no ecrã mas não foi guardada. Repita o sorteio antes de a recitação começar.",
-      "questionsNotSaved_other": "As questões {{questions}} aparecem no ecrã mas não foram guardadas. Repita o sorteio antes de a recitação começar.",
-      "activeQuestionNotSet": "A primeira página foi sorteada mas os ecrãs do público não foram informados — continuam a mostrar a página anterior.",
-      "previousQuestionsUnreadable": "Não foi possível ler a lista de páginas já utilizadas, pelo que uma página pode repetir-se de um participante anterior.",
-      "previousQuestionsNotRecorded": "As páginas agora sorteadas não ficaram registadas, pelo que um sorteio posterior as pode repetir.",
-      "retryGeneration": "Sortear novamente",
-      "questionsNotSaved_one": "A questão {{questions}} aparece no ecrã mas não foi guardada. Repita o sorteio antes de a recitação começar.",
-      "unknownCategory": "A categoria \"{{category}}\" não está definida nas regras de avaliação deste evento."
+      "generationFailedTitle": "O sorteio não foi concluído",
+      "unknownCategory": "A categoria \"{{category}}\" não está definida nas regras de avaliação deste evento.",
+      "changedElsewhere": "O participante ativo ou as páginas foram alterados noutro ecrã, pelo que nada foi sorteado aqui. Verifique-os antes de sortear novamente.",
+      "notSaved": "Não foi atribuída nenhuma página. ({{reason}})"
     },
     "start": "Começar",
     "generatingAll": "A sortear questões...",
     "categoryAltText": "Categoria {{category}}",
-    "noQuestionsForCategory": "Sem questões para esta categoria"
+    "noQuestionsForCategory": "Sem questões para esta categoria",
+    "drawAgain": "Sortear novamente",
+    "confirmRedraw": "{{name}} já tem as páginas {{pages}}. Um novo sorteio substitui-as e as notas dadas para elas deixam de contar. Sortear novamente?"
   },
   "participants": {
     "title": "Participantes",
@@ -461,7 +457,11 @@
       "resetStatusesDoneDesc": "O estado de todos os participantes foi reposto.",
       "resetStatusesFailedTitle": "Estados não repostos",
       "resetStatusesFailedDesc": "Não foi possível repor os estados dos participantes no servidor. ({{reason}})",
-      "importExcelUnavailable": "A importação do Excel ainda não está disponível. Adicione os participantes um a um, ou peça a quem configurou o evento para importar a lista."
+      "importExcelUnavailable": "A importação do Excel ainda não está disponível. Adicione os participantes um a um, ou peça a quem configurou o evento para importar a lista.",
+      "confirmDoneUnfinished": "Ainda não terminaram a avaliação de {{name}}: {{jurors}}. O resultado não inclui quem não tiver pontuado todas as questões. Concluir mesmo assim?",
+      "reopen": "Reabrir",
+      "reopenAria": "Reabrir {{name}}",
+      "confirmReopen": "Reabrir {{name}}? Volta a ser o participante ativo e a pontuação fica oculta até ser concluído. As páginas e as notas mantêm-se."
     },
     "jury": {
       "title": "Gerenciamento de Jurados",

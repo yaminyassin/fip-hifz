@@ -19,6 +19,7 @@ import {
 import {
   computeAssignmentHash,
   hasCurrentProvenance,
+  isSameAssignment,
   mergeAdjustmentValues,
   mergeQuestionValues,
 } from "@/evaluation/configHelpers";
@@ -39,14 +40,6 @@ interface EvaluationWriteExpectation {
     number: number;
     pageNumber: number;
   };
-}
-
-function assignedQuestionsMatch(
-  current: unknown,
-  expected: readonly number[]
-): boolean {
-  return Array.isArray(current) && current.length === expected.length &&
-    current.every((value, index) => value === expected[index]);
 }
 
 async function writeEvaluationDocument(
@@ -79,7 +72,7 @@ async function writeEvaluationDocument(
     if (participant.category !== expectation.categoryId) {
       throw new Error("Participant category changed before the evaluation write completed");
     }
-    if (!assignedQuestionsMatch(
+    if (!isSameAssignment(
       participant.assignedQuestions,
       expectation.assignedQuestions
     )) {

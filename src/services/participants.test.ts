@@ -20,7 +20,7 @@ vi.mock("firebase/firestore", () => ({
   deleteDoc: vi.fn(),
   deleteField: mocks.deleteField,
   doc: vi.fn((collectionRef, id) => ({ path: `${collectionRef.path}/${id}` })),
-  getDocs: mocks.getDocs,
+  getDocsFromServer: mocks.getDocs,
   query: mocks.query,
   runTransaction: mocks.runTransaction,
   serverTimestamp: mocks.serverTimestamp,
@@ -30,8 +30,10 @@ vi.mock("firebase/firestore", () => ({
 }));
 
 import {
+  activateParticipant,
   createParticipant,
   deleteParticipant,
+  markParticipantDone,
   updateParticipant,
 } from "./participants";
 
@@ -85,6 +87,29 @@ describe("participant writes", () => {
     await expect(createParticipant("demo-2026", participant)).resolves.toBe("amina_rahman_1");
     expect(transaction.set).toHaveBeenCalledOnce();
     expect(setRefs[0].path).toContain("participants/amina_rahman_1");
+  });
+
+  it("activates nobody when the server cannot say who is active now", async () => {
+    mocks.getDocs.mockRejectedValue(Object.assign(new Error("offline"), { code: "unavailable" }));
+
+    await expect(activateParticipant("demo-2026", "amina_rahman")).rejects.toThrow("offline");
+    expect(mocks.writeBatch).not.toHaveBeenCalled();
+  });
+
+  it("completes only a participant who is still active", async () => {
+    const transaction = { get: vi.fn(), update: vi.fn() };
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+
+    transaction.get.mockResolvedValue({ data: () => ({ ...participant, isActive: false }) });
+    await expect(markParticipantDone("demo-2026", "amina_rahman")).rejects.toThrow("no longer active");
+    expect(transaction.update).not.toHaveBeenCalled();
+
+    transaction.get.mockResolvedValue({ data: () => ({ ...participant, isActive: true }) });
+    await markParticipantDone("demo-2026", "amina_rahman");
+    expect(transaction.update).toHaveBeenCalledWith(
+      { path: "events/demo-2026/participants/amina_rahman" },
+      { isActive: false, isDone: true }
+    );
   });
 
   it("cascade deletes evaluation scores and jury inputs with the participant", async () => {

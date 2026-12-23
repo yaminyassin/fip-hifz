@@ -126,7 +126,8 @@ test.describe("losing the connection", () => {
     await resetJury();
     await seedAuthenticatedSession(page, { eventId: EVENT_ID, juryId: JURY_ID });
     await page.goto(`/jury?event=${EVENT_ID}`);
-    await expect(page.getByText("Judge Correction")).toBeVisible();
+    // Without a connection the form stays locked until the stored marks are read.
+    await expect(page.getByRole("button", { name: /judge correction increase/i })).toBeEnabled();
 
     await context.setOffline(true);
     await expect(page.getByTestId("connection-lost-banner")).toBeVisible();

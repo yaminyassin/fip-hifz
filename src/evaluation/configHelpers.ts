@@ -153,6 +153,14 @@ export function pickRandomPageFromSlot(
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
+export function isSameAssignment(
+  current: unknown,
+  expected: readonly number[] = []
+): boolean {
+  return Array.isArray(current) && current.length === expected.length &&
+    current.every((page, index) => page === expected[index]);
+}
+
 export function assignedPages(
   participant: Pick<Participant, "assignedQuestions">,
   category: Pick<EventCategoryDefinition, "questionCount">

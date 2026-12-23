@@ -88,7 +88,7 @@ Use one organiser to control activation and drawing.
 
    **Drawing again excludes earlier marks and adjustments.** They stay stored
    but no longer count, and a new mark for the same question replaces the old
-   one. The app does not ask for confirmation.
+   one. The app shows the current pages and asks first.
 
 3. Use the arrows in the floating Admin panel to move between questions.
    Check the question number and page. The juror's Quran viewer follows
@@ -98,15 +98,20 @@ Use one organiser to control activation and drawing.
 5. Check **Jury Status** in the Control Panel. Wait for every assigned juror
    to finish. Do not toggle a juror to Completed to bypass a missing score.
 
-   **Mark as Complete takes effect immediately, without confirmation.**
-   The only undo is **Reset Statuses**, which affects everyone. Check the participant's name first.
+   A juror stays active after logging out or closing the page. Deactivate
+   anyone who is not on the panel, so that nobody waits for them.
 
-6. Press **Mark as Complete**. Open `/participants` and check the score,
+6. Press **Mark as Complete**. If it names jurors who have not finished, cancel
+   and wait for them. Open `/participants` and check the score,
    counted jurors and any warnings before moving on or announcing a result.
 
 A final score can appear with only one complete juror evaluation. The ranking
 uses saved marks even if a juror is now inactive or has been removed from the
 jury list. Compare the counted jurors with the intended panel yourself.
+
+To correct a completed participant, choose **Reopen** in the Control Panel.
+They become the active participant again with the same pages and marks. Every
+juror's finished status is cleared, so ask them to press **Finish** again.
 
 **Reset Statuses affects every participant.** It clears completion flags and
 hides final scores until participants are completed again. Assigned pages
@@ -124,8 +129,8 @@ found for them. Stop scoring before deleting anyone.
 | Stored marks could not load | Press **Retry**. Leave the scoring controls locked until the marks load. |
 | A save failed | Keep the tab open. Check the connection and the assigned pages. Press **Finish** to retry outstanding saves. Dismissing the error does not save them. |
 | A question has no saved score | Select it, check the marks and press **Finish** again. Repeat for each missing question. Visiting a question alone does not save a mistake-free score. |
-| Problems during a draw | Stop before recitation. Check the complete assignment on the jury screens. The first page can appear before the full draw is saved. |
-| Previous pages could not be read | The draw may still be saved, but pages may repeat. Check the assignment before deciding whether to draw again. |
+| The draw did not go through | Check the active participant and their pages first. If the connection dropped at the last moment, the draw may have been saved. Then draw again if pages are missing. |
+| Participant not updated | The change was not made and will not be sent later. Check the connection and repeat it. |
 | A dash, a short jury count or a configuration error in Participants | Check the participant's completion, saved questions, intended jurors, pages and published rules. Hold the result until the discrepancy is explained. |
 | Rules will not load | Check the event ID, HTTPS and connection. Read the error in Evaluation Rules. An existing event with no usable configuration needs technical repair. Do not overwrite it with a demo script. |
 

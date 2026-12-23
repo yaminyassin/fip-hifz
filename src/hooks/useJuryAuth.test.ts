@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe("useJuryAuth", () => {
-  it("restores the session of a reload and reports the juror as present once", () => {
+  it("restores the session of a reload and activates the juror once", () => {
     storeJurySession("event", "one");
     const { result } = renderHook(() => useJuryAuth());
     expect(result.current).toMatchObject({ isChecking: true, isAuthenticated: false });
@@ -74,20 +74,21 @@ describe("useJuryAuth", () => {
     act(() => mocks.deliver(juror));
     expect(result.current.isAuthenticated).toBe(true);
     expect(readJurySession("event")).toBe("one");
+    expect(mocks.updateJuryActiveStatus).toHaveBeenCalledWith("event", "one", true);
   });
 
-  it("logs out also when the server does not answer", async () => {
+  it("does not deactivate a juror who logs out or closes the page", async () => {
     storeJurySession("event", "one");
     const { result } = renderHook(() => useJuryAuth());
     act(() => mocks.deliver(juror));
-    mocks.updateJuryActiveStatus.mockReturnValue(new Promise(() => {}));
 
+    window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false }));
     await act(() => result.current.handleLogout());
 
     expect(result.current.isAuthenticated).toBe(false);
     expect(readJurySession("event")).toBeNull();
-    expect(mocks.updateJuryActiveStatus).toHaveBeenLastCalledWith("event", "one", false);
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
+    expect(mocks.updateJuryActiveStatus).not.toHaveBeenCalledWith("event", "one", false);
   });
 
   it("ends the session of a juror who was removed", () => {
@@ -97,18 +98,6 @@ describe("useJuryAuth", () => {
 
     expect(result.current).toMatchObject({ isChecking: false, isAuthenticated: false });
     expect(readJurySession("event")).toBeNull();
-  });
-
-  it("reports the juror as gone when the page closes, not when it is only put aside", () => {
-    storeJurySession("event", "one");
-    renderHook(() => useJuryAuth());
-    const leave = (persisted: boolean) =>
-      window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted }));
-
-    leave(true);
-    expect(mocks.updateJuryActiveStatus).toHaveBeenCalledOnce();
-    leave(false);
-    expect(mocks.updateJuryActiveStatus).toHaveBeenLastCalledWith("event", "one", false);
   });
 
   it("keeps the session of each event apart", () => {

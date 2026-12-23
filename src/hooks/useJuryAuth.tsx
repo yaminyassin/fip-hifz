@@ -8,16 +8,6 @@ import { updateJuryActiveStatus } from "@/services/jury";
 import { liveSources } from "@/services/liveSources";
 import { useLive } from "./useLive";
 
-/**
- * Nothing on screen waits for this: Firestore shows its own writes at once, and
- * sends them when there is a connection.
- */
-function reportPresence(eventId: string, juryId: string, isPresent: boolean) {
-  updateJuryActiveStatus(eventId, juryId, isPresent).catch((error: unknown) => {
-    console.error("Error reporting whether the juror is present:", error);
-  });
-}
-
 /** Belongs in a component that is mounted anew for another event. */
 export const useJuryAuth = () => {
   const navigate = useNavigate();
@@ -32,19 +22,15 @@ export const useJuryAuth = () => {
     if (currentEvent && wasRemoved) storeJurySession(currentEvent, null);
   }, [currentEvent, wasRemoved]);
 
+  // Nothing on screen waits for this. On a reload it is repeated, because the
+  // page may have gone away before the first one was sent. Only an organiser
+  // takes it back: this page cannot tell whether the juror still has another
+  // device open.
   useEffect(() => {
     if (!currentEvent || !juryId) return;
-
-    // Also when the juror is shown as present: on a reload, the page that goes
-    // away has just reported the opposite. And it opens the connection that the
-    // report below needs, for which there is no time once the page closes.
-    reportPresence(currentEvent, juryId, true);
-
-    const handlePageHide = (event: PageTransitionEvent) => {
-      if (!event.persisted) reportPresence(currentEvent, juryId, false);
-    };
-    window.addEventListener("pagehide", handlePageHide);
-    return () => window.removeEventListener("pagehide", handlePageHide);
+    updateJuryActiveStatus(currentEvent, juryId, true).catch((error: unknown) => {
+      console.error("Error activating the juror:", error);
+    });
   }, [currentEvent, juryId]);
 
   const handleLogin = (id: string) => {
@@ -55,7 +41,6 @@ export const useJuryAuth = () => {
 
   const handleLogout = async () => {
     if (!currentEvent || !juryId) return;
-    reportPresence(currentEvent, juryId, false);
     storeJurySession(currentEvent, null);
     setJuryId(null);
     await navigate({ to: "/" });

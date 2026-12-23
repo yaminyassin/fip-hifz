@@ -17,7 +17,7 @@ import {
   serverTimestamp,
   updateDoc,
   query,
-  getDocs,
+  getDocsFromServer,
   runTransaction,
   where,
   writeBatch,
@@ -186,8 +186,8 @@ export const deleteParticipant = async (
   const participantRef = participantDocumentRef(eventId, id);
   const photoRef = participantPhotoDocumentRef(eventId, id);
   const [evaluationScores, juryEvaluationInputs] = await Promise.all([
-    getDocs(participantEvaluationQuery(eventId, EVALUATION_SCORES_COLLECTION, id)),
-    getDocs(participantEvaluationQuery(eventId, JURY_EVALUATION_INPUTS_COLLECTION, id)),
+    getDocsFromServer(participantEvaluationQuery(eventId, EVALUATION_SCORES_COLLECTION, id)),
+    getDocsFromServer(participantEvaluationQuery(eventId, JURY_EVALUATION_INPUTS_COLLECTION, id)),
   ]);
 
   // The participant last: if a batch fails, running it again still finds the
@@ -213,6 +213,10 @@ export const deleteParticipant = async (
  *
  * Every jury is reopened as well: when the pages were drawn before, nothing
  * else would do that.
+ *
+ * The reads have to come from the server. Offline they would come from memory,
+ * and Firestore would send the batch after reconnecting, over whatever another
+ * organiser chose in the meantime. The same goes for the other batches here.
  */
 export const activateParticipant = async (
   eventId: string,
@@ -223,8 +227,8 @@ export const activateParticipant = async (
     getEventCollectionPath(eventId, "participants")
   );
   const [previouslyActive, juries] = await Promise.all([
-    getDocs(query(participantsRef, where("isActive", "==", true))),
-    getDocs(collection(firestore, getEventCollectionPath(eventId, "jury"))),
+    getDocsFromServer(query(participantsRef, where("isActive", "==", true))),
+    getDocsFromServer(collection(firestore, getEventCollectionPath(eventId, "jury"))),
   ]);
 
   const batch = writeBatch(firestore);
@@ -239,7 +243,7 @@ export const activateParticipant = async (
 };
 
 export const resetAllParticipantStatuses = async (eventId: string): Promise<void> => {
-  const participants = await getDocs(
+  const participants = await getDocsFromServer(
     collection(firestore, getEventCollectionPath(eventId, "participants"))
   );
   const batch = writeBatch(firestore);
@@ -264,8 +268,12 @@ export const markParticipantDone = async (
   eventId: string,
   participantId: string
 ): Promise<void> => {
-  await updateDoc(participantDocumentRef(eventId, participantId), {
-    isActive: false,
-    isDone: true,
+  const participantRef = participantDocumentRef(eventId, participantId);
+  await runTransaction(firestore, async (transaction) => {
+    const participant = await transaction.get(participantRef);
+    if (participant.data()?.isActive !== true) {
+      throw new Error(`Participant ${JSON.stringify(participantId)} is no longer active`);
+    }
+    transaction.update(participantRef, { isActive: false, isDone: true });
   });
 };

@@ -13,7 +13,9 @@ vi.mock("@/evaluation/scoringEngine", () => ({
   validateQuestionValues: mocks.validateQuestionValues,
   validateAdjustmentValues: mocks.validateAdjustmentValues,
 }));
-vi.mock("@/evaluation/configHelpers", () => ({
+vi.mock("@/evaluation/configHelpers", async (importOriginal) => ({
+  isSameAssignment: (await importOriginal<typeof import("@/evaluation/configHelpers")>())
+    .isSameAssignment,
   computeAssignmentHash: mocks.computeAssignmentHash,
 }));
 vi.mock("firebase/firestore", () => ({

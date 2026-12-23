@@ -128,6 +128,9 @@ export const useJuryScores = ({ participant, juryId }: UseJuryScoresProps) => {
   const saveMutation = useMutation<void, Error, Mark>({
     // One at a time, so a slow save can never land after a newer one.
     scope: { id: "juryMarks" },
+    // Unlike other changes, a mark is still right after an outage.
+    networkMode: "online",
+    retry: 1,
     mutationFn: async (mark) => {
       if (!participant || !juryId || !currentEvent || !evaluationConfig) {
         throw new Error("No evaluation to save marks for");

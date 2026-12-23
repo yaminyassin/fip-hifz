@@ -181,19 +181,15 @@
       "errorDesc": "Failed to update question",
       "scoresInitialized": "Scores initialized for all active jury members",
       "scoresInitializationError": "Error initializing scores for jury members",
-      "generationFailedTitle": "Problems during this draw",
-      "noQuestionsToGenerate": "Category {{category}} has no questions configured, so nothing can be drawn.",
-      "questionsNotSaved": "Question {{questions}} is shown on screen but was not saved. Draw again before the recitation starts.",
-      "questionsNotSaved_other": "Questions {{questions}} are shown on screen but were not saved. Draw again before the recitation starts.",
-      "activeQuestionNotSet": "The first page was drawn but the audience screens were not told about it — they are still showing the previous page.",
-      "previousQuestionsUnreadable": "The list of pages already used could not be read, so a page may be repeated from an earlier participant.",
-      "previousQuestionsNotRecorded": "The pages drawn now were not recorded, so a later draw may repeat them.",
-      "retryGeneration": "Draw again",
-      "questionsNotSaved_one": "Question {{questions}} is shown on screen but was not saved. Draw again before the recitation starts.",
-      "unknownCategory": "Category \"{{category}}\" is not defined in this event's evaluation rules."
+      "generationFailedTitle": "The draw did not go through",
+      "unknownCategory": "Category \"{{category}}\" is not defined in this event's evaluation rules.",
+      "changedElsewhere": "The active participant or the pages were changed on another screen, so nothing was drawn here. Check them before drawing again.",
+      "notSaved": "No pages were assigned. ({{reason}})"
     },
     "categoryAltText": "Category {{category}}",
-    "noQuestionsForCategory": "No questions for this category"
+    "noQuestionsForCategory": "No questions for this category",
+    "drawAgain": "Draw again",
+    "confirmRedraw": "{{name}} already has pages {{pages}}. Drawing again replaces them, and marks given for them stop counting. Draw again?"
   },
   "participants": {
     "title": "Participants",
@@ -453,7 +449,11 @@
       "resetStatusesDoneDesc": "Every participant status was reset.",
       "resetStatusesFailedTitle": "Statuses not reset",
       "resetStatusesFailedDesc": "The participant statuses were not reset on the server. ({{reason}})",
-      "importExcelUnavailable": "Importing from Excel is not available yet. Add participants one by one, or ask whoever set up the event to import the list."
+      "importExcelUnavailable": "Importing from Excel is not available yet. Add participants one by one, or ask whoever set up the event to import the list.",
+      "confirmDoneUnfinished": "Not finished with {{name}}: {{jurors}}. The result will leave out anyone who has not scored every question. Complete anyway?",
+      "reopen": "Reopen",
+      "reopenAria": "Reopen {{name}}",
+      "confirmReopen": "Reopen {{name}}? They become the active participant again, and the score is hidden until they are completed. Pages and marks are kept."
     },
     "jury": {
       "title": "Jury Management",
