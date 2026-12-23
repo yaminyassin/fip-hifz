@@ -9,6 +9,8 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
+import { generateAccessCode } from "@/lib/accessCode";
+import { accessCodesPath, type AccessCodes } from "@/services/eventAccess";
 import { getEventCollectionPath } from "@/utils/firebaseUtils";
 import { stampDraft, type ConfigDraft } from "@/evaluation/configDraft";
 import { normalizeGeneratedIds } from "@/evaluation/configIds";
@@ -103,7 +105,8 @@ export interface CreateEventParams {
   eventId: string;
   name: string;
   description?: string;
-  eventPassword: string;
+  /** The event whose organiser creates this one. */
+  createdFrom: string;
   draft: ConfigDraft;
   provisionedAt?: Timestamp;
 }
@@ -111,7 +114,7 @@ export interface CreateEventParams {
 export async function createEvent(
   params: CreateEventParams,
   db: Firestore = firestore
-): Promise<EventEvaluationConfigV2> {
+): Promise<AccessCodes> {
   const provisionedAt = params.provisionedAt ?? Timestamp.now();
 
   const existing = await getDoc(doc(db, "events", params.eventId));
@@ -137,15 +140,17 @@ export async function createEvent(
     createdAt: provisionedAt,
     updatedAt: provisionedAt,
     evaluation: descriptorFor(params.eventId, config),
+    createdFrom: params.createdFrom,
   });
   batch.set(doc(db, configPathFor(params.eventId)), config);
-  batch.set(
-    doc(db, "events", params.eventId, "app_config", "auth_settings"),
-    { eventPassword: params.eventPassword, createdAt: provisionedAt }
-  );
+  const codes: AccessCodes = {
+    organiserCode: generateAccessCode(),
+    jurorCode: generateAccessCode(),
+  };
+  batch.set(doc(db, accessCodesPath(params.eventId)), codes);
   await batch.commit();
 
-  return config;
+  return codes;
 }
 
 export async function countEvaluationDocs(

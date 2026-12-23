@@ -202,6 +202,7 @@ test.describe("/jury: state synchronisation", () => {
   }) => {
     await updateDoc(juryRef(), { hasFinishedEvaluating: true, currentQuestion: 2 });
 
+    await seedAuthenticatedSession(page, { eventId: EVENT_ID, role: "organiser" });
     await page.goto(`/admin?event=${EVENT_ID}`);
     await page
       .getByRole("row", { name: /Bilal Rahman/ })

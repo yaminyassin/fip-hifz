@@ -15,6 +15,7 @@ import {
   evaluationConfig,
   seed,
   seedEvent,
+  signedOutDb,
   teardownTestEnv,
 } from "./harness";
 
@@ -31,9 +32,9 @@ describe("app_config/evaluation", () => {
     await assertSucceeds(setDoc(configRef(client), evaluationConfig));
   });
 
-  it("is world-readable", async () => {
+  it("is readable before login — it is loaded while the code is typed", async () => {
     await seedEvent();
-    const client = await db();
+    const client = await signedOutDb();
     await assertSucceeds(getDoc(configRef(client)));
   });
 
@@ -110,29 +111,6 @@ describe("app_config/evaluation_draft", () => {
   });
 });
 
-describe("app_config/auth_settings", () => {
-  it("can be created once but never updated or deleted", async () => {
-    await seedEvent();
-    const client = await db();
-    const ref = doc(client, "events", EVENT_ID, "app_config", "auth_settings");
-    await assertSucceeds(setDoc(ref, { eventPassword: "porto-2027-pass" }));
-    await assertFails(setDoc(ref, { eventPassword: "hijacked" }));
-    await assertFails(updateDoc(ref, { eventPassword: "hijacked" }));
-    const { deleteDoc } = await import("firebase/firestore");
-    await assertFails(deleteDoc(ref));
-  });
-
-  it("rejects an empty password", async () => {
-    await seedEvent();
-    const client = await db();
-    await assertFails(
-      setDoc(doc(client, "events", EVENT_ID, "app_config", "auth_settings"), {
-        eventPassword: "",
-      })
-    );
-  });
-});
-
 describe("app_config/previous_questions", () => {
   it("accepts the randomizer's create, arrayUnion append, and full replace", async () => {
     await seedEvent();
@@ -199,9 +177,10 @@ describe("app_config/legacy_results", () => {
 });
 
 describe("unknown app_config documents", () => {
-  it("are readable but not writable", async () => {
+  it("are neither readable nor writable", async () => {
     await seedEvent();
     const client = await db();
+    await assertFails(getDoc(doc(client, "events", EVENT_ID, "app_config", "whatever")));
     await assertFails(
       setDoc(doc(client, "events", EVENT_ID, "app_config", "whatever"), { a: 1 })
     );

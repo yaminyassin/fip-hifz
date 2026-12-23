@@ -1,5 +1,7 @@
+import type { EventRole } from "@/services/eventAccess";
+
 const CURRENT_EVENT_KEY = "fip-hifz.currentEvent";
-const AUTHENTICATED_EVENTS_KEY = "authenticatedEvents";
+const EVENT_ROLES_KEY = "eventRoles";
 
 export function readLastEvent(): string | null {
   try {
@@ -17,13 +19,16 @@ export function rememberLastEvent(eventId: string): void {
   }
 }
 
-export function readAuthenticatedEvents(): ReadonlySet<string> {
-  const stored = sessionStorage.getItem(AUTHENTICATED_EVENTS_KEY);
-  return new Set(stored ? (JSON.parse(stored) as string[]) : []);
+export type EventRoles = Readonly<Partial<Record<string, EventRole>>>;
+
+/** Which pages to show. What a role may do is decided by firestore.rules. */
+export function readEventRoles(): EventRoles {
+  const stored = sessionStorage.getItem(EVENT_ROLES_KEY);
+  return stored ? (JSON.parse(stored) as EventRoles) : {};
 }
 
-export function storeAuthenticatedEvents(events: ReadonlySet<string>): void {
-  sessionStorage.setItem(AUTHENTICATED_EVENTS_KEY, JSON.stringify([...events]));
+export function storeEventRoles(roles: EventRoles): void {
+  sessionStorage.setItem(EVENT_ROLES_KEY, JSON.stringify(roles));
 }
 
 const jurySessionKey = (eventId: string) => `authenticatedJuryId:${eventId}`;

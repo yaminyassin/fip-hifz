@@ -615,17 +615,18 @@
   },
   "login": {
     "title": "Enter Access Code",
-    "subtitle": "Please enter the event password to continue",
+    "subtitle": "Enter your access code to continue",
     "password": "Password",
     "button": "Enter",
     "loggingIn": "Verifying...",
-    "error": "Invalid password. Please try again.",
+    "error": "This is not a code for this event. Check it and try again.",
     "noEvent": "No event selected. Choose an event before entering the access code.",
     "accessEvent": "Access {{event}}",
     "enterCodeFor": "Enter the access code for {{event}}",
     "accessCode": "Event Access Code",
     "contactAdmin": "Contact admin for authentication",
-    "back": "Back to Event Selection"
+    "back": "Back to Event Selection",
+    "failed": "The code could not be checked. {{reason}}"
   },
   "eventSelector": {
     "title": "Event Selection",
@@ -651,5 +652,25 @@
     "noEventSelected": "No event selected.",
     "failClosedTitle": "This event has no valid evaluation config",
     "failClosedBody": "Event \"{{eventId}}\" cannot be scored, randomized, or exported until it is provisioned with a valid EvaluationConfig. No default config or category is used as a fallback."
+  },
+  "accessCodes": {
+    "title": "Access codes",
+    "description": "Organisers use one code and jurors the other. The juror code opens only the jury, big screen and Quran pages.",
+    "organiser": "Organiser code",
+    "juror": "Juror code",
+    "show": "Show codes",
+    "replace": {
+      "organiser": "Replace organiser code",
+      "juror": "Replace juror code"
+    },
+    "confirmReplace": {
+      "organiser": "Replace the organiser code? Every other organiser, and every screen opened with it, has to enter the new code.",
+      "juror": "Replace the juror code? Every juror has to enter the new code. Marks that have not been saved yet are lost."
+    },
+    "replaced": "The code was replaced",
+    "failed": "The access codes could not be loaded or changed",
+    "createdTitle": "The event was created. Write down its codes.",
+    "createdHint": "You need the organiser code to open the event. Both codes are also shown in Admin, under Event Management.",
+    "openEvent": "Open event"
   }
 }

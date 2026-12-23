@@ -1,9 +1,11 @@
 rules_version = '2';
 
-// These rules know nothing about who is asking: nobody signs in, so any client
-// may read and write. They only enforce structure: known paths, documents of the
-// shape the app writes, and a config that can be frozen. That stops malformed
-// data and accidents, not an attacker.
+// Every browser signs in anonymously and stores the event's code in its own
+// document in `members`. That document only counts while its code is the current
+// one, so replacing a code shuts out everybody who used it.
+//
+// The rules know a role, not a person: all organisers share one code and all
+// jurors another. One juror can therefore still write marks in another's name.
 //
 // Rules cannot iterate over lists or maps, so nested structures such as
 // config.categories are only checked at the top level. The deep check is in
@@ -46,6 +48,38 @@ service cloud.firestore {
       return request.resource.data;
     }
 
+    function hasCurrentCode(member, codes) {
+      return (member.role == 'organiser' && member.code == codes.organiserCode)
+        || (member.role == 'juror' && member.code == codes.jurorCode);
+    }
+
+    function isMember(eventId) {
+      return request.auth != null && hasCurrentCode(
+        get(/databases/$(database)/documents/events/$(eventId)/members/$(request.auth.uid)).data,
+        get(/databases/$(database)/documents/events/$(eventId)/access/codes).data
+      );
+    }
+
+    function isOrganiser(eventId) {
+      return isMember(eventId)
+        && get(/databases/$(database)/documents/events/$(eventId)/members/$(request.auth.uid))
+             .data.role == 'organiser';
+    }
+
+    // A new event has no members yet. What is written in the same batch as the
+    // event is checked against the event it was created from. Without the first
+    // condition, access to one event would give access to all of them.
+    function isCreating(eventId) {
+      return !exists(/databases/$(database)/documents/events/$(eventId))
+        && isOrganiser(
+             getAfter(/databases/$(database)/documents/events/$(eventId)).data.createdFrom
+           );
+    }
+
+    function changesOnly(fields) {
+      return inc().diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
     // Keep in step with parseDescriptor() in src/evaluation/eventDescriptor.ts.
     function isValidDescriptor(d, eventId) {
       return isMap(d)
@@ -80,25 +114,52 @@ service cloud.firestore {
         && (!('updatedAt' in inc()) || isTimestamp(inc().updatedAt))
         && (!('configLocked' in inc()) || isBool(inc().configLocked))
         && (!('evaluation' in inc()) || isValidDescriptor(inc().evaluation, eventId))
+        && (!('createdFrom' in inc()) || isNonEmptyString(inc().createdFrom))
         && inc().keys().hasOnly([
              'name', 'status', 'description', 'createdAt', 'updatedAt',
-             'evaluation', 'configLocked'
+             'evaluation', 'configLocked', 'createdFrom'
            ]);
     }
 
     match /events/{eventId} {
+      // The list of events is shown before anybody has entered a code.
       allow read: if true;
 
-      allow create: if eventShapeOk(eventId)
+      allow create: if isOrganiser(inc().createdFrom)
+        && eventShapeOk(eventId)
         && inc().get('configLocked', false) == false;
 
-      allow update: if eventShapeOk(eventId)
+      allow update: if isOrganiser(eventId)
+        && eventShapeOk(eventId)
         && (resource.data.get('configLocked', false) == false
             || inc().get('configLocked', false) == true)
         && (resource.data.get('configLocked', false) == false
             || inc().get('evaluation', null) == resource.data.get('evaluation', null));
 
       allow delete: if false;
+    }
+
+    match /events/{eventId}/access/codes {
+      allow read: if isOrganiser(eventId);
+      allow create, update: if (isOrganiser(eventId) || isCreating(eventId))
+        && inc().organiserCode.matches('^[a-z0-9]{12,}$')
+        && inc().jurorCode.matches('^[a-z0-9]{12,}$')
+        && inc().organiserCode != inc().jurorCode
+        && inc().keys().hasOnly(['organiserCode', 'jurorCode']);
+      allow delete: if false;
+    }
+
+    match /events/{eventId}/members/{uid} {
+      allow read, delete: if false;
+      // getAfter(): an organiser who replaces their own code stores the new one
+      // here in the same transaction.
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && inc().keys().hasOnly(['role', 'code'])
+        && hasCurrentCode(
+             inc(),
+             getAfter(/databases/$(database)/documents/events/$(eventId)/access/codes).data
+           );
     }
 
     function evaluationConfigShapeOk() {
@@ -121,38 +182,28 @@ service cloud.firestore {
     }
 
     match /events/{eventId}/app_config/evaluation {
+      // Holds nothing personal. It is loaded ahead while the code is being typed.
       allow read: if true;
-      allow create, update: if evaluationConfigShapeOk() && !lockedNow(eventId);
+      allow create, update: if (isOrganiser(eventId) || isCreating(eventId))
+        && evaluationConfigShapeOk()
+        && !lockedNow(eventId);
       allow delete: if false;
     }
 
     match /events/{eventId}/app_config/evaluation_draft {
-      allow read, write: if !lockedNow(eventId);
-    }
-
-    match /events/{eventId}/app_config/auth_settings {
-      // The login compares the code in the browser, so anyone can read it.
-      allow read: if true;
-      allow create: if isNonEmptyString(inc().eventPassword)
-        && inc().keys().hasOnly(['eventPassword', 'createdAt', 'updatedAt']);
-      // Otherwise anyone could take over an event by changing its code.
-      allow update, delete: if false;
+      allow read, write: if isOrganiser(eventId) && !lockedNow(eventId);
     }
 
     match /events/{eventId}/app_config/previous_questions {
-      allow read: if true;
-      allow create, update: if isList(inc().previous_questions)
+      allow read: if isMember(eventId);
+      allow create, update: if isOrganiser(eventId)
+        && isList(inc().previous_questions)
         && inc().keys().hasOnly(['previous_questions', 'createdAt', 'updatedAt']);
       allow delete: if false;
     }
 
     match /events/{eventId}/app_config/legacy_results {
-      allow read: if true;
-      allow write: if false;
-    }
-
-    match /events/{eventId}/app_config/{other} {
-      allow read: if true;
+      allow read: if isMember(eventId);
       allow write: if false;
     }
 
@@ -189,17 +240,22 @@ service cloud.firestore {
     }
 
     match /events/{eventId}/participants/{participantId} {
-      allow read: if true;
-      allow create, update: if participantShapeOk();
-      allow delete: if true;
+      allow read: if isMember(eventId);
+      allow create: if isOrganiser(eventId) && participantShapeOk();
+      // A juror's first mark sets evaluationStarted.
+      allow update: if participantShapeOk()
+        && (isOrganiser(eventId)
+            || (isMember(eventId) && changesOnly(['evaluationStarted'])));
+      allow delete: if isOrganiser(eventId);
     }
 
     match /events/{eventId}/participantPhotos/{participantId} {
-      allow read: if true;
-      allow create, update: if isNonEmptyString(inc().photo)
+      allow read: if isMember(eventId);
+      allow create, update: if isOrganiser(eventId)
+        && isNonEmptyString(inc().photo)
         && (!('updatedAt' in inc()) || isTimestamp(inc().updatedAt))
         && inc().keys().hasOnly(['photo', 'updatedAt']);
-      allow delete: if true;
+      allow delete: if isOrganiser(eventId);
     }
 
     // Older versions of the app added `id` in a second write, so it is optional.
@@ -215,9 +271,13 @@ service cloud.firestore {
     }
 
     match /events/{eventId}/jury/{juryId} {
-      allow read: if true;
-      allow create, update: if juryShapeOk(juryId);
-      allow delete: if true;
+      allow read: if isMember(eventId);
+      allow create: if isOrganiser(eventId) && juryShapeOk(juryId);
+      allow update: if juryShapeOk(juryId)
+        && (isOrganiser(eventId)
+            || (isMember(eventId)
+                && changesOnly(['currentQuestion', 'hasFinishedEvaluating', 'isActive'])));
+      allow delete: if isOrganiser(eventId);
     }
 
     // Refuses a score under rules that are no longer the published ones, for
@@ -246,8 +306,9 @@ service cloud.firestore {
     }
 
     match /events/{eventId}/evaluationScores/{scoreId} {
-      allow read: if true;
-      allow create, update: if evaluationCommonOk(eventId)
+      allow read: if isMember(eventId);
+      allow create, update: if isMember(eventId)
+        && evaluationCommonOk(eventId)
         && isInt(inc().questionNumber) && inc().questionNumber > 0
         && isInt(inc().pageNumber) && inc().pageNumber > 0
         && inc().keys().hasOnly([
@@ -256,18 +317,19 @@ service cloud.firestore {
              'algorithmVersion', 'assignmentHash', 'values', 'source',
              'createdAt', 'updatedAt'
            ]);
-      allow delete: if true;
+      allow delete: if isOrganiser(eventId);
     }
 
     match /events/{eventId}/juryEvaluationInputs/{inputsId} {
-      allow read: if true;
-      allow create, update: if evaluationCommonOk(eventId)
+      allow read: if isMember(eventId);
+      allow create, update: if isMember(eventId)
+        && evaluationCommonOk(eventId)
         && inc().keys().hasOnly([
              'schemaVersion', 'participantId', 'juryId', 'categoryId',
              'configVersion', 'scoringFingerprint', 'algorithmVersion',
              'assignmentHash', 'values', 'source', 'createdAt', 'updatedAt'
            ]);
-      allow delete: if true;
+      allow delete: if isOrganiser(eventId);
     }
 
     match /events/{eventId}/scores/{doc=**} {

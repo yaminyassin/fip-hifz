@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
-import { observeLive, readLive, readLiveError, retainLive, type LiveSource } from "@/lib/live";
+import { observeLive, readLive, readLiveError, readLiveRefused, retainLive, type LiveSource } from "@/lib/live";
 
 /** The data of a source from `src/services/liveSources.ts`, kept up to date. */
 export function useLive<T>(source: LiveSource<T> | null) {
@@ -17,4 +17,8 @@ export function useLive<T>(source: LiveSource<T> | null) {
  */
 export function useLiveError(eventId: string | null): string | null {
   return useSyncExternalStore(observeLive, () => readLiveError(eventId));
+}
+
+export function useLiveRefused(eventId: string | null): boolean {
+  return useSyncExternalStore(observeLive, () => readLiveRefused(eventId));
 }

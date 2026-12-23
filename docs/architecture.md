@@ -32,26 +32,48 @@ juror's assessment of a participant.
 
 ## Access
 
-**There is no Firebase sign-in or server-enforced user identity.**
+Each event has two codes, one for organisers and one for jurors.
+`firestore.rules` decide what each code allows.
 
-The browser checks a shared event code. Firestore allows anyone to read that
-code, participant details, photos and marks. Clients can also change or delete
-many records. The code helps people enter the right event. It provides no
-privacy or protection against tampering.
+1. The login signs the tab in to Firebase anonymously and writes the entered
+   code to `members/{uid}`. The rules refuse the write unless the code is the
+   event's current one for that role.
+2. Every later read or write looks up that document and compares its code with
+   `access/codes` again. Replacing a code therefore shuts out everybody who
+   used the old one, at their next request.
+
+| Who | Can do |
+| --- | --- |
+| Anyone | List the events, read an event document and its published rules |
+| Juror | Read the whole event except the codes, save marks and adjustments, update a juror's progress |
+| Organiser | Everything the app does, including reading and replacing the codes |
+
+**Known limits.**
+
+- The rules know a role, not a person. Jurors choose their name without a
+  separate password, so one juror can write marks under another's name.
+- Rules cannot hide single fields. Jurors can read a participant's phone
+  number and parents' names, although no jury page shows them.
+- A page that is already open may keep showing what it had when its code is
+  replaced. It goes to the login when a listener is refused, at the latest
+  after a reload.
+
+In the browser:
 
 - `?event=` selects the event. The browser remembers it in `localStorage`.
   Without an event in the URL, `/` shows the selector. Other routes reuse
   the remembered event, if there is one.
-- With an event selected, routes other than `/` and `/login` require its
-  code, including the audience and jury screens. With no event selected or
-  remembered, `/admin` can create the first event.
-- If an existing event has no `auth_settings` document, the first login
-  attempt creates the code `<eventId>-admin` before checking the submitted
-  value. Clients can create access settings once.
-- Jurors choose their name without a separate password. The event sessions
-  and selected juror IDs are stored per event in `sessionStorage`.
+- With an event selected, routes other than `/` and `/login` require a code.
+  `/admin`, `/randomizer` and `/participants` send jurors back to the menu.
+  That is only for convenience; the rules are the protection.
+- The Firebase user, the role per event and the selected juror live in
+  `sessionStorage`. Each tab logs in on its own.
 
-`firestore.rules` checks document shapes, locks and the scoring versions on
+An event can only be created by an organiser of another event, whose ID is
+stored in `createdFrom`. The rules use it to accept the new event, its
+configuration and its codes, which are written in one batch.
+
+The rules also check document shapes, locks and the scoring versions on
 new evaluations. The app validates the detailed rules and mark values.
 Admin SDK scripts bypass these rules.
 
@@ -63,7 +85,8 @@ All paths below are relative to `events/{eventId}`.
 | --- | --- |
 | Event document | Name, status, published configuration reference and `configLocked` |
 | `app_config/evaluation` | Published scoring rules |
-| `app_config/auth_settings` | Shared event code in `eventPassword` |
+| `access/codes` | `organiserCode` and `jurorCode`, 12 characters without separators |
+| `members/{uid}` | The role and code that one tab logged in with |
 | `app_config/previous_questions` | Distinct page numbers recorded as used |
 | `participants/{id}` | Personal details, category, assigned pages, active page and status |
 | `participantPhotos/{id}` | Separate photo for the participant with that ID |
@@ -82,8 +105,7 @@ whether to fetch the separate photo document.
 ID and question number. Adjustments use the first two fields. Both IDs are
 SHA-256 hashes. Find existing records by their fields.
 
-The client cannot delete event documents, published configurations or access
-settings. It can write `app_config/evaluation_draft` while the event is
+The client cannot delete event documents, published configurations or codes. It can write `app_config/evaluation_draft` while the event is
 unlocked. The old `scores`, `overallBonuses` and root `quran` collections
 are inaccessible through the client rules.
 
@@ -98,7 +120,7 @@ The full configuration lives in `app_config/evaluation`. The event's
 `evaluation` field is its **descriptor**, a short record of the published
 path, versions and hashes.
 
-Creation writes the event, configuration and access settings in one batch.
+Creation writes the event, configuration and access codes in one batch.
 Publishing an edit uses a transaction. It checks that the stored content hash
 still matches the configuration the organiser started with, checks the lock,
 then updates the configuration and descriptor together.

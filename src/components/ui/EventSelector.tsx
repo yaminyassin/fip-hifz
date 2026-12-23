@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/shadcn/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Card } from '@/components/shadcn/card';
-import { Plus, Calendar, Users } from 'lucide-react';
-import { countParticipants, listEvents } from '@/services/events';
+import { Plus, Calendar } from 'lucide-react';
+import { AccessCodeList } from '@/components/ui/AccessCodes';
+import type { AccessCodes } from '@/services/eventAccess';
+import { listEvents } from '@/services/events';
 import { LazyBoundary } from '@/components/ui/LazyBoundary';
 import { createLazyChunk, scheduleIdlePreload } from '@/lib/lazyChunk';
 
@@ -15,22 +17,6 @@ const createEventWizardChunk = createLazyChunk(() =>
     default: m.CreateEventWizard,
   }))
 );
-
-function ParticipantCount({ eventId }: { eventId: string }) {
-  const { data } = useQuery({
-    queryKey: ['participantCount', eventId],
-    queryFn: () => countParticipants(eventId),
-    refetchOnMount: 'always',
-  });
-  if (data === undefined) return null;
-
-  return (
-    <div className="flex items-center gap-1 text-xs text-gray-500 ml-4">
-      <Users className="h-3 w-3" />
-      {data}
-    </div>
-  );
-}
 
 interface EventSelectorProps {
   showAddEvent?: boolean;
@@ -41,6 +27,7 @@ export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
   const navigate = useNavigate();
   const eventSelectId = useId();
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [created, setCreated] = useState<{ eventId: string; codes: AccessCodes } | null>(null);
 
   const openEventLogin = (eventId: string) =>
     void navigate({ to: '/login', search: { event: eventId }, reloadDocument: true });
@@ -60,6 +47,20 @@ export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
     queryFn: listEvents,
     refetchOnMount: 'always',
   });
+
+  // Shown before anything else: without these codes nobody can open the event.
+  if (created) {
+    return (
+      <Card className="p-6 space-y-4">
+        <h2 className="text-lg font-semibold">{t("accessCodes.createdTitle")}</h2>
+        <p className="text-sm text-gray-600">{t("accessCodes.createdHint")}</p>
+        <AccessCodeList codes={created.codes} />
+        <Button onClick={() => openEventLogin(created.eventId)}>
+          {t("accessCodes.openEvent")}
+        </Button>
+      </Card>
+    );
+  }
 
   if (isPending) {
     return (
@@ -107,7 +108,7 @@ export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
                 const Wizard = createEventWizardChunk.Component;
                 return (
                   <Wizard
-                    onCreated={openEventLogin}
+                    onCreated={(eventId, codes) => setCreated({ eventId, codes })}
                     onCancel={() => setShowCreateForm(false)}
                   />
                 );
@@ -134,12 +135,9 @@ export function EventSelector({ showAddEvent = false }: EventSelectorProps) {
             <SelectContent>
               {availableEvents.map((event) => (
                 <SelectItem key={event.id} value={event.id}>
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="h-4 w-4" />
-                      <span>{event.name}</span>
-                    </div>
-                    <ParticipantCount eventId={event.id} />
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    <span>{event.name}</span>
                   </div>
                 </SelectItem>
               ))}

@@ -21,6 +21,7 @@ import {
   participantDoc,
   scoreDoc,
   seed,
+  seedAccess,
   seedEvent,
   teardownTestEnv,
 } from "./harness";
@@ -277,6 +278,7 @@ describe("evaluationScores / juryEvaluationInputs — provenance is enforced at 
         status: "active",
       });
     });
+    await seedAccess("no-descriptor");
     const client = await db();
     await assertFails(
       setDoc(

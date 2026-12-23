@@ -624,17 +624,18 @@
   },
   "login": {
     "title": "Insira o Código de Acesso",
-    "subtitle": "Por favor, insira a senha do evento para continuar",
+    "subtitle": "Introduza o seu código de acesso para continuar",
     "password": "Senha",
     "button": "Entrar",
     "loggingIn": "Verificando...",
-    "error": "Senha inválida. Por favor, tente novamente.",
+    "error": "Este código não pertence a este evento. Verifique-o e tente novamente.",
     "noEvent": "Nenhum evento selecionado. Escolha um evento antes de introduzir o código de acesso.",
     "accessEvent": "Aceder a {{event}}",
     "enterCodeFor": "Introduza o código de acesso de {{event}}",
     "accessCode": "Código de Acesso do Evento",
     "contactAdmin": "Contacte o administrador para obter acesso",
-    "back": "Voltar à Seleção de Evento"
+    "back": "Voltar à Seleção de Evento",
+    "failed": "Não foi possível verificar o código. {{reason}}"
   },
   "eventSelector": {
     "title": "Seleção de Evento",
@@ -660,5 +661,25 @@
     "noEventSelected": "Nenhum evento selecionado.",
     "failClosedTitle": "Este evento não tem uma configuração de avaliação válida",
     "failClosedBody": "O evento \"{{eventId}}\" não pode ser avaliado, sorteado nem exportado enquanto não tiver uma configuração de avaliação válida. Não é usada nenhuma configuração ou categoria por defeito."
+  },
+  "accessCodes": {
+    "title": "Códigos de acesso",
+    "description": "Os organizadores usam um código e os jurados o outro. O código dos jurados só abre as páginas do júri, do ecrã grande e do Alcorão.",
+    "organiser": "Código dos organizadores",
+    "juror": "Código dos jurados",
+    "show": "Mostrar códigos",
+    "replace": {
+      "organiser": "Substituir código dos organizadores",
+      "juror": "Substituir código dos jurados"
+    },
+    "confirmReplace": {
+      "organiser": "Substituir o código dos organizadores? Todos os outros organizadores, e todos os ecrãs abertos com ele, têm de introduzir o novo código.",
+      "juror": "Substituir o código dos jurados? Todos os jurados têm de introduzir o novo código. As marcações ainda não guardadas perdem-se."
+    },
+    "replaced": "O código foi substituído",
+    "failed": "Não foi possível carregar ou alterar os códigos de acesso",
+    "createdTitle": "O evento foi criado. Anote os códigos.",
+    "createdHint": "Precisa do código dos organizadores para abrir o evento. Os dois códigos também aparecem em Administração, na gestão de eventos.",
+    "openEvent": "Abrir evento"
   }
 }

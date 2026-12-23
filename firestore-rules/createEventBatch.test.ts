@@ -3,7 +3,9 @@ import { assertSucceeds } from "@firebase/rules-unit-testing";
 import { Timestamp, doc, writeBatch } from "firebase/firestore";
 import {
   CONFIG_VERSION,
+  HOME_EVENT_ID,
   clearData,
+  codes,
   db,
   descriptor,
   evaluationConfig,
@@ -31,6 +33,7 @@ describe("createEvent's atomic batch", () => {
         status: "active",
         createdAt: provisionedAt,
         updatedAt: provisionedAt,
+        createdFrom: HOME_EVENT_ID,
         evaluation: {
           ...descriptor,
           configPath,
@@ -40,11 +43,11 @@ describe("createEvent's atomic batch", () => {
         },
       },
       config: { ...evaluationConfig, provisionedAt },
-      auth: { eventPassword: "porto-2027-pass", createdAt: provisionedAt },
+      auth: codes,
     };
   }
 
-  it("commits event, config and auth settings in one batch against a database where the event does not yet exist", async () => {
+  it("commits event, config and access codes in one batch against a database where the event does not yet exist", async () => {
     const client = await db();
     const payload = batchPayload();
 
@@ -55,7 +58,7 @@ describe("createEvent's atomic batch", () => {
       payload.config
     );
     batch.set(
-      doc(client, "events", EVENT_ID, "app_config", "auth_settings"),
+      doc(client, "events", EVENT_ID, "access", "codes"),
       payload.auth
     );
 
@@ -79,24 +82,11 @@ describe("createEvent's atomic batch", () => {
       payload.config
     );
     batch.set(
-      doc(client, "events", otherId, "app_config", "auth_settings"),
+      doc(client, "events", otherId, "access", "codes"),
       payload.auth
     );
 
     await assertSucceeds(batch.commit());
-  });
-
-  it("writes an evaluation_draft for an event that does not exist yet", async () => {
-    const client = await db();
-    await assertSucceeds(
-      (async () => {
-        const { setDoc } = await import("firebase/firestore");
-        await setDoc(
-          doc(client, "events", "not-created-yet", "app_config", "evaluation_draft"),
-          { scratch: true }
-        );
-      })()
-    );
   });
 
   it("reports a comprehensible failure when the config is malformed, not a null error", async () => {

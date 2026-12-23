@@ -6,6 +6,8 @@ import { ParticipantStatusTable } from "@/components/ui/ParticipantStatusTable";
 import { LiveUpdatesBanner } from "@/components/ui/LiveUpdatesBanner";
 import { Card } from "@/components/shadcn/card";
 import { useTranslation } from "react-i18next";
+import { AccessCodesCard } from "@/components/ui/AccessCodes";
+import { useEvent } from "@/contexts/EventContext";
 import { Button } from "@/components/shadcn/button";
 import { LazyBoundary } from "@/components/ui/LazyBoundary";
 import { createLazyChunk, scheduleIdlePreload } from "@/lib/lazyChunk";
@@ -57,6 +59,7 @@ export const Route = createFileRoute("/admin")({
 
 function AdminPanel() {
   const { t } = useTranslation();
+  const { currentEvent } = useEvent();
   const [activeTab, setActiveTab] = useState<
     "control" | "participants" | "jury" | "performance" | "events" | "evaluation"
   >("control");
@@ -196,8 +199,10 @@ function AdminPanel() {
             }
             const Tab = eventSelectorChunk.Component;
             return (
-              <div className="max-w-2xl mx-auto">
-                <Tab showAddEvent={true} />
+              <div className="max-w-2xl mx-auto space-y-6">
+                {currentEvent && <AccessCodesCard eventId={currentEvent} />}
+                {/* The rules only accept a new event from the organiser of another. */}
+                <Tab showAddEvent={currentEvent !== null} />
               </div>
             );
           }}

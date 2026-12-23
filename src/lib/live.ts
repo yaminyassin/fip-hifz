@@ -132,6 +132,15 @@ export function readLiveError(eventId: string | null): string | null {
   return null;
 }
 
+/** Whether firestore.rules refused a listener of this event. */
+export function readLiveRefused(eventId: string | null): boolean {
+  return [...listeners.values()].some(
+    ({ source, state }) =>
+      source.eventId === eventId &&
+      (state.error as { code?: unknown } | null)?.code === "permission-denied"
+  );
+}
+
 export function countLiveUsers(): Record<string, number> {
   const inUse = [...listeners.values()].filter(({ users }) => users > 0);
   return Object.fromEntries(inUse.map(({ source, users }) => [source.key, users]));

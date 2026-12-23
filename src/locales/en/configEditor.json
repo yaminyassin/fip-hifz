@@ -142,8 +142,6 @@
       "name": "Event name",
       "nameHint": "For example: Porto 2027",
       "idPreview": "Identifier: {{id}}",
-      "password": "Admin password",
-      "passwordHint": "Required to manage this event. It cannot be changed later.",
       "descriptionField": "Description",
       "action": "Create event",
       "creating": "Creating…",

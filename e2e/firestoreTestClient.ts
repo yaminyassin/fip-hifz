@@ -13,7 +13,8 @@ export function getEmulatorFirestore() {
 
   // connectFirestoreEmulator throws when it is called twice for one instance.
   if (!connectedInstances.has(firestore)) {
-    connectFirestoreEmulator(firestore, host, port);
+    // The emulator lets "owner" past the rules.
+    connectFirestoreEmulator(firestore, host, port, { mockUserToken: "owner" });
     connectedInstances.add(firestore);
   }
 

@@ -14,10 +14,9 @@
 
 ### Before entering real data
 
-**The event code is publicly readable.** Anyone with a Firestore client can
-also read participant details, photos and marks, and change or delete many
-records. Use only data approved for that exposure. Never reuse a personal
-password.
+**Each event has an organiser code and a juror code.** Whoever has one can read
+the participants' details, photos and marks. Give the organiser code only to
+the people who run the event, and replace both codes after it.
 
 Keep real rosters, photos, access codes, exports, credentials and script
 reports private. This repository is public and participants include children.
@@ -28,12 +27,15 @@ network may prevent the app from loading rules or saving marks.
 ### Set up
 
 1. **Create the event.** Open **Admin → Event Management → New Event**.
-   For the first event, open `/admin` directly. If an old event's login
-   appears, use a fresh private window. The browser remembers the last event.
+   This works from any event you are an organiser of. A new Firebase project
+   has none: create one with `npm run provision-event` and give it
+   [codes](#access-codes).
 
    Enter the name, check the generated ID and fill in the scoring rules.
-   The field called **Admin password** sets the shared event code.
-   The app cannot change this code later. Create the event and log in.
+   Create the event and **write down the two codes it shows**. You need the
+   organiser code to open it. Later the codes are under
+   **Admin → Event Management → Show codes**, where you can also replace them.
+   Do not show them while the screen is being projected.
 
 2. **Add the participants and jurors.** Use **Participants Management** and
    **Jury Management** in Admin. For a spreadsheet, use the
@@ -60,7 +62,8 @@ network may prevent the app from loading rules or saving marks.
    without a warning. Changing the missing-question policy also excludes
    previous marks, even though both options require every question.
 
-4. **Prepare the screens.** Select the event and enter its code in each tab.
+4. **Prepare the screens.** Select the event and enter a code in each tab.
+   Jurors and audience screens need the juror code, organisers their own.
    After login, use the menu or reopen the required address with the event ID,
    for example `/jury?event=demo-2026`.
 
@@ -126,6 +129,8 @@ found for them. Stop scoring before deleting anyone.
 | --- | --- |
 | No connection | Pause. Keep jury tabs open. Wait for reconnection and confirm that saves succeed. |
 | Live updates disconnected | The screen may be stale. Protect any unsaved marks, then reload the affected screen and check the active participant. |
+| A page asks for the code again | The code was replaced. Get the current one from an organiser with **Show codes**. |
+| Nobody can log in | If the message says the code could not be checked, check the connection. If the codes are lost, use the [script](#access-codes). |
 | Stored marks could not load | Press **Retry**. Leave the scoring controls locked until the marks load. |
 | A save failed | Keep the tab open. Check the connection and the assigned pages. Press **Finish** to retry outstanding saves. Dismissing the error does not save them. |
 | A question has no saved score | Select it, check the marks and press **Finish** again. Repeat for each missing question. Visiting a question alone does not save a mistake-free score. |
@@ -169,7 +174,6 @@ credentials already available on the machine.
   `GOOGLE_CLOUD_PROJECT` first.
 - `GOOGLE_APPLICATION_CREDENTIALS` is one way to provide live credentials.
   Its absence does not prevent a live connection.
-- Client SDK scripts have their own target selection. Check the table below.
 - Read dry-run reports before adding `--apply`. Dry runs can still read live
   records and print personal data. Keep their output private.
 
@@ -178,11 +182,12 @@ credentials already available on the machine.
 | `npm run seed:emulator` | Clears the selected demo emulator database and loads the fixtures | Immediately |
 | `npm run provision-event` | Admin SDK. Overwrites demo event data | Immediately, no dry run |
 | `npm run insert-participants` | Admin SDK. Creates participants and optional photos | `--apply` |
-| `npm run provision-mozambique` | Client SDK. Emulator by default, live with `--target production` | `--apply` |
+| `npm run provision-mozambique` | Admin SDK. Emulator by default, live with `--target production` | `--apply` |
 | `npm run restamp-configs` | Admin SDK. Updates configuration hashes and matching evaluations | `--apply` |
 | `npx vpx scripts/migrate-participant-photos.mts` | Admin SDK. Moves inline photos into separate documents | `--apply` |
 | `npm run verify:emulator` | Admin SDK. Emulator diagnostics for `--event` | Never |
-| `npm run dump-live-event` | Client SDK. Reads the Firebase project configured through `.env` | Never |
+| `npm run access-codes` | Admin SDK. Gives events their organiser and juror codes | `--apply` |
+| `npm run dump-live-event` | Admin SDK. Prints the event given by `--project` and `--event` | Never |
 
 ### Commands that need particular care
 
@@ -192,13 +197,27 @@ credentials already available on the machine.
 - **`provision-event` is for disposable demos.** The default event ID is
   `demo-2026`. It replaces the event document, published rules, matching demo
   participants and `demo-jury-one`. It can remove a configuration lock while
-  retaining old marks, draw history and unrelated records. It creates no code.
-- **`dump-live-event` reads live settings even when an emulator host is set.**
-  Pass the event ID as a positional argument after `--`. It defaults to the
-  Mozambique event and prints names, schedules, assignments and jury details.
+  retaining old marks, draw history and unrelated records. It creates no
+  codes; run `access-codes` after it.
+- **`dump-live-event` prints personal data:** names, schedules, assignments and
+  jury details. Keep its output private.
 - **`verify:emulator` is a diagnostic tool.** It requires `--event`. It can
   flag valid separate photo records and disagree with the app's ranking.
   Confirm results in `/participants`.
+
+### Access codes
+
+`npm run access-codes` gives codes to events that have none. Events created in
+the app already have them. **Its output contains the codes. Keep it private.**
+
+```sh
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8082 \
+npm run access-codes -- --project demo-fip-hifz
+```
+
+It covers every event unless you pass `--event`, and changes nothing without
+`--apply`. `--replace` also replaces codes that exist, for when they are lost;
+everybody then has to log in again.
 
 ## Import participants
 
@@ -280,8 +299,9 @@ Its categories, page ranges and scoring rules are defined in
    Review the existing participants, evaluation counts and proposed roster.
    Add `--apply` only when the changes are intended.
 
-This script uses the client SDK. Firestore rules apply. Production mode uses
-the live Firebase settings even when an emulator host is set.
+This script uses the Admin SDK, so Firestore rules do not apply. It needs
+Google credentials for production and refuses to run in production mode while
+an emulator host is set. Give a new event its [codes](#access-codes) afterwards.
 
 **Applying replaces the published configuration and sets the event active.**
 If the event already has participants, the script refuses to write unless you
@@ -291,11 +311,7 @@ pass `--replace-participants`.
 | --- | --- |
 | `--replace-participants` | Deletes the existing participant records and writes the roster afresh. Separate photos and draw history remain. With existing participants, scores or adjustments block replacement. |
 | `--seed-jury` | Replaces `jury-1`, `jury-2` and `jury-3`, activates them and resets their progress |
-| `--event-password` | Creates access settings only if they are absent |
 | `--dry-run` | Prevents writes even if `--apply` is present |
-
-If access settings are absent, the first login attempt creates
-`<eventId>-admin`. The app cannot change the code afterwards.
 
 ## Migrations
 
@@ -332,8 +348,8 @@ committed together.
 
 | Use | Firestore port | Other ports | Configuration |
 | --- | --- | --- | --- |
-| `npm run journey:up` | 8082 | UI 4002, app 5273 | `firebase.chrome.json` |
-| Browser tests | 8080 | App from 4173 upwards | `firebase.test.json` |
+| `npm run journey:up` | 8082 | Auth 9098, UI 4002, app 5273 | `firebase.chrome.json` |
+| Browser tests | 8080 | Auth 9099, app from 4173 upwards | `firebase.test.json` |
 | Rules tests | 8085 | — | `firebase.rules.json` |
 
 The interactive emulator saves data in `.emulator-data/chrome` on clean
@@ -353,12 +369,30 @@ See the [README](../README.md#run-the-demo-locally) for setup.
 | Push to `main` | `firebase-hosting-merge.yml` | Validation, build and production deployment |
 
 **Treat previews as live.** They use the same Firebase settings as production
-and can be available before full CI finishes. Even opening the event list or
-attempting a login can create missing records in some circumstances.
+and can be available before full CI finishes. They also use the rules that are
+in production, so a change to app and rules together does not work in a preview.
 
 Production deploys Firestore rules and indexes to `fip-hifz` before publishing
 the app to the live Hosting channel. Keep new rules compatible with the
 previous app, including tabs left open at the event.
+
+### Release the separate codes
+
+This release is an exception: **the previous app stops working** as soon as the
+rules are deployed. Do it between competitions.
+
+1. In the Firebase console, enable **Authentication → Sign-in method →
+   Anonymous**. Without it nobody can log in.
+2. Run `npm run access-codes -- --project <project>`, check the list of events,
+   then repeat with `--apply` and store the codes. The rules that are still
+   online give nobody access to them.
+3. Deploy. Close every tab with the old app and log in with the new codes.
+4. Run the script again with `--remove-old --apply`. It deletes the old codes,
+   which the new rules already hide.
+
+Firebase allows 100 new accounts per hour from one IP address. Assume that
+every tab that logs in counts as one. The console can raise the limit for the
+day of the event.
 
 If a release fails, check whether the rules and indexes were already deployed.
 Restoring Hosting alone leaves those changes and database writes in place.

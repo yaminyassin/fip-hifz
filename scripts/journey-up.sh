@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# Starts a Firestore emulator and a dev server for trying out the app by hand,
+# Starts the Firebase emulators and a dev server for trying out the app by hand,
 # and keeps them running until Ctrl-C.
 #
 #   8082  Firestore emulator (8080 is the browser tests', 8085 the rules tests')
+#   9098  Auth emulator (9099 is the browser tests')
 #   4002  Emulator UI
 #   5273  Vite dev server
 #
@@ -12,6 +13,7 @@
 set -euo pipefail
 
 FIRESTORE_PORT=8082
+AUTH_PORT=9098
 VITE_PORT=5273
 DATA_DIR=".emulator-data/chrome"
 
@@ -42,7 +44,7 @@ if [ "$java_ok" != true ]; then
   exit 1
 fi
 
-for port in "$FIRESTORE_PORT" "$VITE_PORT"; do
+for port in "$FIRESTORE_PORT" "$AUTH_PORT" "$VITE_PORT"; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "ERROR: port $port is already in use. Stop the other process first:" >&2
     lsof -nP -iTCP:"$port" -sTCP:LISTEN >&2
@@ -69,9 +71,9 @@ trap 'exit 143' TERM HUP
 # control Ctrl-C only reaches this script, which then sends exactly one.
 set -m
 
-echo "Starting Firestore emulator on $FIRESTORE_PORT (rules: firestore.rules)…"
+echo "Starting the emulators, Firestore on $FIRESTORE_PORT (rules: firestore.rules)…"
 node_modules/.bin/firebase emulators:start \
-  --only firestore \
+  --only firestore,auth \
   --project demo-fip-hifz \
   --config firebase.chrome.json \
   --import "$DATA_DIR" \
@@ -98,6 +100,8 @@ done
 echo "Starting Vite on $VITE_PORT (pointed at the emulator)…"
 VITE_USE_FIRESTORE_EMULATOR=true \
 VITE_FIRESTORE_EMULATOR_PORT="$FIRESTORE_PORT" \
+VITE_AUTH_EMULATOR_PORT="$AUTH_PORT" \
+VITE_FIREBASE_API_KEY=demo-api-key \
 VITE_FIREBASE_PROJECT_ID=demo-fip-hifz \
   node_modules/.bin/vp dev --host 127.0.0.1 --port "$VITE_PORT" --strictPort </dev/null >journey-vite.log 2>&1 &
 # --host is needed: by default Vite only listens on IPv6 localhost, and
@@ -127,7 +131,7 @@ cat <<EOF
   Firestore     127.0.0.1:$FIRESTORE_PORT   (production ruleset)
   Data          $DATA_DIR  (persisted on exit)
 
-  Load the sample event (demo-2026, access code "demo"):
+  Load the sample event (demo-2026, organiser code "demo", juror code "jury"):
     FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT npm run seed:emulator
 
   Verify an event:
