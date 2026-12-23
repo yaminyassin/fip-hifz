@@ -448,6 +448,7 @@
       "updateFailedTitle": "Participante não atualizado",
       "updateFailedDesc": "{{name}} não foi atualizado no servidor. ({{reason}})",
       "activatedElsewhere": "{{name}} não ficou ativo, porque outro organizador acabou de ativar outra pessoa. Verifique quem está ativo antes de mudar.",
+      "changedElsewhere": "O participante ativo ou as páginas foram alterados noutro ecrã, pelo que nada foi alterado aqui. Verifique-os e tente novamente.",
       "saveFailedTitle": "Participante não guardado",
       "saveFailedDesc": "{{name}} não foi guardado no servidor. ({{reason}})",
       "deletedTitle": "Participante eliminado",

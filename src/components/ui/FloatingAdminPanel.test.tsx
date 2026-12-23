@@ -28,6 +28,7 @@ vi.mock("@/hooks/useParticipantsList", () => ({
 }));
 vi.mock("@/hooks/useJuryMembers", () => ({ useJuryMembers: () => ({ data: mocks.jurors }) }));
 vi.mock("@/services/participants", () => ({
+  ParticipantChangedError: class extends Error {},
   updateActiveQuestion: mocks.updateActiveQuestion,
   markParticipantDone: mocks.markParticipantDone,
 }));

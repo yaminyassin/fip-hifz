@@ -24,7 +24,6 @@ vi.mock("firebase/firestore", () => ({
   query: mocks.query,
   runTransaction: mocks.runTransaction,
   serverTimestamp: mocks.serverTimestamp,
-  updateDoc: vi.fn(),
   where: mocks.where,
   writeBatch: mocks.writeBatch,
 }));
@@ -35,6 +34,8 @@ import {
   createParticipant,
   deleteParticipant,
   markParticipantDone,
+  ParticipantChangedError,
+  updateActiveQuestion,
   updateParticipant,
 } from "./participants";
 
@@ -142,6 +143,29 @@ describe("participant writes", () => {
       await result;
       expect(writes).toEqual([]);
     });
+  });
+
+  it("shows a page only while it belongs to the active participant", async () => {
+    const transaction = { get: vi.fn(), update: vi.fn() };
+    mocks.runTransaction.mockImplementation(async (_db, callback) => callback(transaction));
+    const stored = (changes: object) =>
+      transaction.get.mockResolvedValue({
+        data: () => ({ ...participant, isActive: true, assignedQuestions: [46, 92], ...changes }),
+      });
+    const showPage = (page: number) => updateActiveQuestion("demo-2026", "amina_rahman", page);
+
+    stored({});
+    await expect(showPage(76)).rejects.toBeInstanceOf(ParticipantChangedError);
+    stored({ isActive: false });
+    await expect(showPage(92)).rejects.toBeInstanceOf(ParticipantChangedError);
+    expect(transaction.update).not.toHaveBeenCalled();
+
+    stored({});
+    await showPage(92);
+    expect(transaction.update).toHaveBeenCalledWith(
+      { path: "events/demo-2026/participants/amina_rahman" },
+      { activeQuestion: 92, updatedAt: "server-timestamp" }
+    );
   });
 
   it("completes only a participant who is still active", async () => {

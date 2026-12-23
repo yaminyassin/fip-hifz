@@ -135,7 +135,7 @@ found for them. Stop scoring before deleting anyone.
 | A save failed | Keep the tab open. Check the connection and the assigned pages. Press **Finish** to retry outstanding saves. Dismissing the error does not save them. |
 | A question has no saved score | Select it, check the marks and press **Finish** again. Repeat for each missing question. Visiting a question alone does not save a mistake-free score. |
 | The draw did not go through | Check the active participant and their pages first. If the connection dropped at the last moment, the draw may have been saved. Then draw again if pages are missing. |
-| Participant not updated | The change was not made and will not be sent later. If another organiser has just activated someone else, agree who is next. Otherwise check the connection and repeat it. |
+| Participant not updated | The change was not made and will not be sent later. If the message says another organiser or screen made a change, check who is active and which pages they have. Otherwise check the connection and repeat it. |
 | A dash, a short jury count or a configuration error in Participants | Check the participant's completion, saved questions, intended jurors, pages and published rules. Hold the result until the discrepancy is explained. |
 | Rules will not load | Check the event ID, HTTPS and connection. Read the error in Evaluation Rules. An existing event with no usable configuration needs technical repair. Do not overwrite it with a demo script. |
 

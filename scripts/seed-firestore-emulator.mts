@@ -70,7 +70,7 @@ async function buildFixtureWrites(
   writes.push([eventPath("app_config", "evaluation"), { ...config }]);
   writes.push([
     eventPath("access", "codes"),
-    { organiserCode: "demo", jurorCode: "jury" },
+    { organiserCode: "demoorganiser", jurorCode: "demojurorcode" },
   ]);
 
   writes.push([

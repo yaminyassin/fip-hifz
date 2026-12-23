@@ -15,7 +15,6 @@ import {
   deleteField,
   doc,
   serverTimestamp,
-  updateDoc,
   query,
   getDocsFromServer,
   runTransaction,
@@ -276,14 +275,28 @@ export const resetAllParticipantStatuses = async (eventId: string): Promise<void
   await batch.commit();
 };
 
+/** Someone else changed who is active, or their pages. */
+export class ParticipantChangedError extends Error {}
+
+/**
+ * Not a plain update: without a connection Firestore would keep that and send
+ * it after reconnecting, when the participant may have other pages.
+ */
 export const updateActiveQuestion = async (
   eventId: string,
   participantId: string,
   pageNumber: number
 ): Promise<void> => {
-  await updateDoc(participantDocumentRef(eventId, participantId), {
-    activeQuestion: pageNumber,
-    updatedAt: serverTimestamp(),
+  const participantRef = participantDocumentRef(eventId, participantId);
+  await runTransaction(firestore, async (transaction) => {
+    const participant = (await transaction.get(participantRef)).data() as Participant | undefined;
+    if (!participant?.isActive || !participant.assignedQuestions.includes(pageNumber)) {
+      throw new ParticipantChangedError(`Page ${pageNumber} no longer belongs to ${participantId}`);
+    }
+    transaction.update(participantRef, {
+      activeQuestion: pageNumber,
+      updatedAt: serverTimestamp(),
+    });
   });
 };
 
@@ -295,7 +308,9 @@ export const markParticipantDone = async (
   await runTransaction(firestore, async (transaction) => {
     const participant = await transaction.get(participantRef);
     if (participant.data()?.isActive !== true) {
-      throw new Error(`Participant ${JSON.stringify(participantId)} is no longer active`);
+      throw new ParticipantChangedError(
+        `Participant ${JSON.stringify(participantId)} is no longer active`
+      );
     }
     transaction.update(participantRef, { isActive: false, isDone: true });
   });

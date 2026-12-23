@@ -18,7 +18,7 @@ async function logIn(page: Page, code: string, eventId = EVENT_ID) {
 test("the juror code opens the jury page, where marks are saved, but no organiser pages", async ({
   page,
 }) => {
-  await logIn(page, "jury");
+  await logIn(page, "demo-juror-code");
   await expect(page.getByText("Jury Panel", { exact: true })).toBeVisible();
   await expect(page.getByText("Admin Panel", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Participants", { exact: true })).toHaveCount(0);
@@ -58,7 +58,7 @@ test("a wrong code is refused; the organiser code opens everything however it is
     organiserCode: "k7mqx2tp9rwd",
     jurorCode: "h3nvw8kd5yzc",
   });
-  await logIn(page, "demo");
+  await logIn(page, "demo-organiser");
   await expect(page.getByText(/not a code for this event/i)).toBeVisible();
 
   await page.getByLabel("Event Access Code").fill("K7MQ-X2TP-9RWD");
@@ -69,7 +69,7 @@ test("a wrong code is refused; the organiser code opens everything however it is
 
 test("without a connection the login says so instead of calling the code wrong", async ({ page, context }) => {
   await page.goto(`/login?event=${EVENT_ID}`);
-  await page.getByLabel("Event Access Code").fill("demo");
+  await page.getByLabel("Event Access Code").fill("demo-organiser");
   await context.setOffline(true);
   await page.getByRole("button", { name: "Enter", exact: true }).click();
   await expect(page.getByText(/could not be checked/i)).toBeVisible({ timeout: 30_000 });
@@ -79,32 +79,27 @@ test("replacing the juror code sends jurors back to the login and keeps the orga
   browser,
 }) => {
   const admin = await (await browser.newContext()).newPage();
-  await logIn(admin, "demo");
+  await logIn(admin, "demo-organiser");
   await admin.getByText("Admin Panel", { exact: true }).click();
   const juror = await (await browser.newContext()).newPage();
-  await logIn(juror, "jury");
+  await logIn(juror, "demo-juror-code");
   await juror.getByText("Jury Panel", { exact: true }).click();
   await expect(juror.getByText("Judge One", { exact: true })).toBeVisible();
 
   admin.on("dialog", (dialog) => void dialog.accept());
   await admin.getByRole("button", { name: "Event Management" }).click();
   await admin.getByRole("button", { name: "Show codes" }).click();
-  await expect(admin.getByTestId("access-code-juror")).toHaveText("jury");
-  // The demo codes are shorter than the rules allow, so both have to go.
-  await setDoc(eventDoc("access", "codes"), {
-    organiserCode: "demo",
-    jurorCode: "h3nvw8kd5yzc",
-  });
+  await expect(admin.getByTestId("access-code-juror")).toHaveText("demo-juro-rcod-e");
   await admin.getByRole("button", { name: "Replace organiser code" }).click();
   await expect(admin.getByTestId("access-code-organiser")).toHaveText(/^\w{4}-\w{4}-\w{4}$/);
   await admin.getByRole("button", { name: "Replace juror code" }).click();
-  await expect(admin.getByTestId("access-code-juror")).not.toHaveText("h3nv-w8kd-5yzc");
+  await expect(admin.getByTestId("access-code-juror")).not.toHaveText("demo-juro-rcod-e");
   await expect(admin.getByTestId("access-code-juror")).toHaveText(/^\w{4}-\w{4}-\w{4}$/);
   const newCode = await admin.getByTestId("access-code-juror").innerText();
 
   await juror.reload();
   await expect(juror).toHaveURL(`/login?event=${EVENT_ID}`);
-  await logIn(juror, "jury");
+  await logIn(juror, "demo-juror-code");
   await expect(juror.getByText(/not a code for this event/i)).toBeVisible();
   await logIn(juror, newCode);
   await expect(juror.getByText("Jury Panel", { exact: true })).toBeVisible();
@@ -154,5 +149,5 @@ test("the script gives codes only to the events without them", async () => {
   run("--apply", "--remove-old");
   expect((await getDoc(bare("access", "codes"))).data()?.jurorCode).toMatch(/^\w{12}$/);
   expect((await getDoc(bare("app_config", "auth_settings"))).exists()).toBe(false);
-  expect((await getDoc(eventDoc("access", "codes"))).data()?.organiserCode).toBe("demo");
+  expect((await getDoc(eventDoc("access", "codes"))).data()?.organiserCode).toBe("demoorganiser");
 });

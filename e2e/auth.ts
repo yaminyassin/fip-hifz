@@ -47,7 +47,7 @@ export async function seedAuthenticatedSession(
 
   let codes = (await getDoc(codesRef)).data() as AccessCodes | undefined;
   if (!codes) {
-    codes = { organiserCode: "demo", jurorCode: "jury" };
+    codes = { organiserCode: "demoorganiser", jurorCode: "demojurorcode" };
     await setDoc(codesRef, codes);
   }
   await setDoc(doc(firestore, "events", eventId, "members", user.localId), {

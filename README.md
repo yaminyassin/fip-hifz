@@ -30,8 +30,8 @@ VITE_FIREBASE_PROJECT_ID=demo-fip-hifz \
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8082 npm run seed:emulator
 ```
 
-Open the app, select **Demo 2026** and enter `demo`, or `jury` to
-see what a juror sees. Open **Admin** to manage
+Open the app, select **Demo 2026** and enter `demo-organiser`, or
+`demo-juror-code` to see what a juror sees. Open **Admin** to manage
 the event or **Participants** to see a sample ranking.
 
 Press Ctrl+C once in the first terminal and wait for shutdown. The emulator

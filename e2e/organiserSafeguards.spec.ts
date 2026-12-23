@@ -190,5 +190,20 @@ test.describe("without a connection", () => {
       expect(await activeParticipants()).toEqual([ACTIVE]);
       expect((await participant(OTHER)).isActive).toBe(false);
     });
+
+    test(`a page change does not overwrite a newer draw: ${name}`, async ({ page, context }) => {
+      await openAdmin(page);
+      const reconnect = await disconnect(context);
+      await page.getByRole("button", { name: "Next question" }).click();
+      const redrawn = { assignedQuestions: [46, 92], activeQuestion: 46 };
+      await updateDoc(eventDoc("participants", ACTIVE), redrawn);
+      await expect(page.getByText("Participant not updated").first()).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await reconnect();
+      await page.waitForTimeout(15_000);
+      expect(await participant(ACTIVE)).toMatchObject(redrawn);
+    });
   }
 });

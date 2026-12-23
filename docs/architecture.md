@@ -191,6 +191,10 @@ big-screen, audience draw and jury scoring views with an error. Admin and
    asks first when an active juror has not finished. It does not check or lock
    the jurors' marks. The ranking is derived from current data.
 
+**Previous** and **Next** in the control panel change the page on the audience
+screens. The transaction refuses a page that is no longer assigned to the active
+participant, for example after a new draw.
+
 A juror becomes active by choosing their name or reloading the jury page, and
 stays so until an organiser deactivates them. Closing the page or logging out changes nothing, because the
 same juror can have another device open.

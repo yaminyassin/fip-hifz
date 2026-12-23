@@ -131,7 +131,7 @@ cat <<EOF
   Firestore     127.0.0.1:$FIRESTORE_PORT   (production ruleset)
   Data          $DATA_DIR  (persisted on exit)
 
-  Load the sample event (demo-2026, organiser code "demo", juror code "jury"):
+  Load the sample event (demo-2026, organiser code "demo-organiser", juror code "demo-juror-code"):
     FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT npm run seed:emulator
 
   Verify an event:
